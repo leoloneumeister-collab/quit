@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0f1419" />
+<title>News Trade Advisor</title>
+<script src="/vendor/marked.min.js"></script>
+<script src="/vendor/purify.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #14181f; --muted: #5f6b7a; --line: #e3e6eb;
+    --accent: #1665d8; --accent-text: #fff; --good: #0f8a4f; --bad: #c62f2f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1419; --card: #181f27; --text: #e7ebf0; --muted: #94a0ae; --line: #2a333e;
+      --accent: #4c8dff; --accent-text: #0b0f14; --good: #3ccf8a; --bad: #ff6b6b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 96px; }
+  h1 { font-size: 20px; margin: 8px 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  button, .btn { appearance: none; border: 0; border-radius: 10px; padding: 12px 16px; font: inherit; font-weight: 600;
+    background: var(--accent); color: var(--accent-text); cursor: pointer; width: 100%; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  button:disabled { opacity: .55; cursor: wait; }
+  input[type=password], textarea { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 24px; text-align: center; cursor: pointer; margin-bottom: 12px; }
+  .drop input { display: none; }
+  .thumbs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; }
+  .thumbs img { height: 110px; border-radius: 8px; border: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; }
+  .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  .tabs button { background: none; color: var(--muted); border-radius: 0; padding: 14px 4px; font-size: 14px; }
+  .tabs button.on { color: var(--accent); }
+  .hidden { display: none !important; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.wrap { white-space: normal; min-width: 180px; }
+  .pos { color: var(--good); } .neg { color: var(--bad); }
+  .report { overflow-wrap: anywhere; }
+  .report h2 { font-size: 17px; margin-top: 20px; }
+  .report table td { white-space: normal; }
+  .report a { color: var(--accent); }
+  details { border-top: 1px solid var(--line); padding: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .err { color: var(--bad); font-size: 14px; margin-top: 8px; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <section id="login" class="card hidden">
+    <h2>Unlock</h2>
+    <form id="loginForm" class="row">
+      <input type="password" id="pw" placeholder="App password" autocomplete="current-password" required />
+      <button style="width:auto">Go</button>
+    </form>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <h1>News Trade Advisor</h1>
+
+    <!-- Today -->
+    <section data-tab="today">
+      <div class="card">
+        <div class="muted" id="statusLine">Loading…</div>
+        <div class="row" style="margin-top:12px">
+          <button id="runBtn">Run review now</button>
+        </div>
+        <div id="runErr" class="err"></div>
+      </div>
+      <div class="card">
+        <h2>Ask about your account</h2>
+        <textarea id="question" placeholder="e.g. NVDA reports Wednesday, should I trim before?"></textarea>
+        <button id="askBtn" class="secondary" style="margin-top:8px">Ask Claude</button>
+      </div>
+      <div class="card"><div id="latestReport" class="report muted">No review yet.</div></div>
+    </section>
+
+    <!-- Upload -->
+    <section data-tab="upload" class="hidden">
+      <div class="card">
+        <h2>Upload Trading 212 screenshots</h2>
+        <p class="muted">Portfolio list, positions, account value. Up to 8 at once. Images are read by Claude then thrown away, only the numbers are kept.</p>
+        <label class="drop">
+          <input type="file" id="files" accept="image/*" multiple />
+          <strong>Tap to pick screenshots</strong><br /><span class="muted">PNG or JPG, max 8 MB each</span>
+        </label>
+        <div class="thumbs" id="thumbs"></div>
+        <button id="uploadBtn" disabled>Read screenshots</button>
+        <div id="uploadErr" class="err"></div>
+      </div>
+      <div class="card" id="extracted"></div>
+    </section>
+
+    <!-- Portfolio -->
+    <section data-tab="portfolio" class="hidden">
+      <div class="card" id="portfolio"><span class="muted">No snapshot yet. Upload screenshots first.</span></div>
+    </section>
+
+    <!-- History -->
+    <section data-tab="history" class="hidden">
+      <div class="card" id="history"><span class="muted">No reports yet.</span></div>
+    </section>
+  </div>
+</main>
+
+<nav class="tabs hidden" id="tabs">
+  <button data-go="today" class="on">Today</button>
+  <button data-go="upload">Upload</button>
+  <button data-go="portfolio">Portfolio</button>
+  <button data-go="history">History</button>
+</nav>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const md = (s) => DOMPurify.sanitize(marked.parse(s || ""));
+const fmt = (n, d = 2) => (n == null ? "–" : Number(n).toLocaleString(undefined, { maximumFractionDigits: d }));
+const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { credentials: "same-origin", ...opts });
+  if (res.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Login required"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  return body;
+}
+
+function showLogin() { $("#login").classList.remove("hidden"); $("#app").classList.add("hidden"); $("#tabs").classList.add("hidden"); }
+function showApp() { $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); $("#tabs").classList.remove("hidden"); }
+
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("#pw").value }) });
+    $("#loginErr").textContent = ""; init();
+  } catch (err) { $("#loginErr").textContent = err.message; }
+};
+
+// Tabs (remember last one)
+function go(tab) {
+  document.querySelectorAll("[data-tab]").forEach((s) => s.classList.toggle("hidden", s.dataset.tab !== tab));
+  document.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tab));
+  try { localStorage.setItem("tab", tab); } catch {}
+  if (tab === "history") loadHistory();
+}
+document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+
+function renderPortfolio(s, el) {
+  if (!s) { el.innerHTML = '<span class="muted">No snapshot yet. Upload screenshots first.</span>'; return; }
+  const a = s.account || {};
+  const rows = (s.positions || []).map((p) => `<tr>
+      <td><strong>${esc(p.ticker)}</strong>${p.name ? `<br><span class="muted">${esc(p.name)}</span>` : ""}</td>
+      <td>${fmt(p.quantity, 4)}</td><td>${fmt(p.avg_price)}</td><td>${fmt(p.current_price)}</td><td>${fmt(p.value)}</td>
+      <td class="${(p.pnl ?? 0) >= 0 ? "pos" : "neg"}">${fmt(p.pnl)}${p.pnl_pct != null ? ` (${fmt(p.pnl_pct, 1)}%)` : ""}</td></tr>`).join("");
+  el.innerHTML = `<h2>Portfolio <span class="pill">${esc(s.source)}</span></h2>
+    <p class="muted">${when(s.createdAt)} · Total ${fmt(a.total_value)} ${esc(a.currency || "")} · Cash ${fmt(a.cash)} · P/L <span class="${(a.unrealised_pnl ?? 0) >= 0 ? "pos" : "neg"}">${fmt(a.unrealised_pnl)}</span></p>
+    <div class="table-wrap"><table><thead><tr><th>Holding</th><th>Qty</th><th>Avg</th><th>Now</th><th>Value</th><th>P/L</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="muted">No positions found</td></tr>'}</tbody></table></div>
+    ${s.pending_orders?.length ? `<p class="muted">Pending: ${s.pending_orders.map(esc).join(", ")}</p>` : ""}
+    ${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ""}`;
+}
+
+function renderReport(r) {
+  return `<p class="muted">${when(r.createdAt)} · ${esc(r.trigger)}${r.truncated ? " · cut off, run again" : ""}</p>
+    ${r.question ? `<p><strong>Q:</strong> ${esc(r.question)}</p>` : ""}${md(r.markdown)}`;
+}
+
+async function loadStatus() {
+  const s = await api("/api/status");
+  const snap = s.latestSnapshot;
+  $("#statusLine").innerHTML = `Daily review: <strong>${esc(s.schedule)}</strong> (${esc(s.timezone)}) · Data: ${s.t212Api ? "Trading 212 API" : "screenshots"}`
+    + (snap ? ` · last snapshot ${when(snap.createdAt)}` : " · <strong>no snapshot yet</strong>")
+    + (s.running ? " · <strong>review running…</strong>" : "");
+  renderPortfolio(snap, $("#portfolio"));
+}
+
+async function loadLatest() {
+  const { reports } = await api("/api/reports");
+  if (reports[0]) $("#latestReport").innerHTML = renderReport(reports[0]), $("#latestReport").classList.remove("muted");
+}
+
+async function loadHistory() {
+  const { reports } = await api("/api/reports");
+  $("#history").innerHTML = reports.length
+    ? reports.map((r) => `<details><summary>${when(r.createdAt)} · ${esc(r.question ? "Q: " + r.question.slice(0, 50) : r.trigger)}</summary><div class="report">${md(r.markdown)}</div></details>`).join("")
+    : '<span class="muted">No reports yet.</span>';
+}
+
+async function runReview(question) {
+  const btns = [$("#runBtn"), $("#askBtn")];
+  btns.forEach((b) => (b.disabled = true));
+  $("#runErr").textContent = "";
+  $("#latestReport").innerHTML = '<span class="muted">Claude is reading the news and your positions. This usually takes 1-3 minutes…</span>';
+  try {
+    const { report } = await api("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(question ? { question } : {}) });
+    $("#latestReport").innerHTML = renderReport(report);
+    $("#latestReport").classList.remove("muted");
+    $("#question").value = "";
+  } catch (err) { $("#runErr").textContent = err.message; loadLatest().catch(() => {}); }
+  finally { btns.forEach((b) => (b.disabled = false)); loadStatus().catch(() => {}); }
+}
+$("#runBtn").onclick = () => runReview();
+$("#askBtn").onclick = () => { const q = $("#question").value.trim(); if (q) runReview(q); };
+
+// Upload
+$("#files").onchange = () => {
+  const files = [...$("#files").files].slice(0, 8);
+  $("#thumbs").innerHTML = "";
+  files.forEach((f) => { const img = new Image(); img.src = URL.createObjectURL(f); $("#thumbs").append(img); });
+  $("#uploadBtn").disabled = !files.length;
+};
+$("#uploadBtn").onclick = async () => {
+  const fd = new FormData();
+  [...$("#files").files].slice(0, 8).forEach((f) => fd.append("screenshots", f));
+  $("#uploadBtn").disabled = true; $("#uploadBtn").textContent = "Reading…"; $("#uploadErr").textContent = "";
+  try {
+    const { snapshot } = await api("/api/screenshots", { method: "POST", body: fd });
+    renderPortfolio(snapshot, $("#extracted"));
+    $("#extracted").insertAdjacentHTML("beforeend", '<p class="muted">Saved. Check the numbers. If something is wrong, upload a clearer shot.</p>');
+    $("#files").value = ""; $("#thumbs").innerHTML = "";
+    loadStatus();
+  } catch (err) { $("#uploadErr").textContent = err.message; }
+  finally { $("#uploadBtn").textContent = "Read screenshots"; $("#uploadBtn").disabled = !$("#files").files.length; }
+};
+
+async function init() {
+  try {
+    await loadStatus();
+    showApp();
+    loadLatest().catch(() => {});
+    let tab = "today"; try { tab = localStorage.getItem("tab") || tab; } catch {}
+    go(tab);
+  } catch { showLogin(); }
+}
+init();
+</script>
+</body>
+</html>
