@@ -1,48 +1,72 @@
-// Tiny JSON-file store. Good enough for one person; swap for SQLite if it grows.
+// Tiny JSON store for one person.
+// On Vercel (BLOB_READ_WRITE_TOKEN set) it lives in a private Vercel Blob,
+// otherwise in ./data/db.json.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { get, put } from "@vercel/blob";
 
+const MAX_ITEMS = 200;
+const BLOB_PATH = "advisor/db.json";
+const useBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 const DATA_DIR = process.env.DATA_DIR || "./data";
 const DB_FILE = path.join(DATA_DIR, "db.json");
-const MAX_ITEMS = 200;
 
-let cache = null;
-let writing = Promise.resolve();
+const empty = () => ({ snapshots: [], reports: [] });
 
 async function load() {
-  if (cache) return cache;
-  try {
-    cache = JSON.parse(await fs.readFile(DB_FILE, "utf8"));
-  } catch {
-    cache = { snapshots: [], reports: [] };
+  if (useBlob) {
+    const res = await get(BLOB_PATH, { access: "private", useCache: false });
+    if (!res || res.statusCode !== 200) return empty();
+    return JSON.parse(await new Response(res.stream).text());
   }
-  return cache;
+  try {
+    return JSON.parse(await fs.readFile(DB_FILE, "utf8"));
+  } catch {
+    return empty();
+  }
 }
 
-async function save() {
+async function save(db) {
+  const body = JSON.stringify(db);
+  if (useBlob) {
+    await put(BLOB_PATH, body, {
+      access: "private",
+      contentType: "application/json",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+    return;
+  }
   await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = DB_FILE + ".tmp";
-  writing = writing.then(async () => {
-    await fs.writeFile(tmp, JSON.stringify(cache, null, 2));
-    await fs.rename(tmp, DB_FILE);
+  await fs.writeFile(DB_FILE + ".tmp", body);
+  await fs.rename(DB_FILE + ".tmp", DB_FILE);
+}
+
+// Serialise writes within one process so two saves don't interleave.
+let queue = Promise.resolve();
+function update(fn) {
+  const job = queue.then(async () => {
+    const db = await load();
+    const result = fn(db);
+    await save(db);
+    return result;
   });
-  return writing;
+  queue = job.catch(() => {});
+  return job;
 }
 
-export async function addSnapshot(snapshot) {
-  const db = await load();
-  db.snapshots.unshift(snapshot);
-  db.snapshots = db.snapshots.slice(0, MAX_ITEMS);
-  await save();
-  return snapshot;
+export function addSnapshot(snapshot) {
+  return update((db) => {
+    db.snapshots = [snapshot, ...db.snapshots].slice(0, MAX_ITEMS);
+    return snapshot;
+  });
 }
 
-export async function addReport(report) {
-  const db = await load();
-  db.reports.unshift(report);
-  db.reports = db.reports.slice(0, MAX_ITEMS);
-  await save();
-  return report;
+export function addReport(report) {
+  return update((db) => {
+    db.reports = [report, ...db.reports].slice(0, MAX_ITEMS);
+    return report;
+  });
 }
 
 export async function latestSnapshot() {
