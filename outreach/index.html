@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Outreach</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Outreach<span>.</span></h1>
+    <select id="project" aria-label="Project"></select>
+    <button id="newProject">New project</button>
+    <nav>
+      <button data-tab="leads" class="on">Leads</button>
+      <button data-tab="find">Find</button>
+      <button data-tab="letter">Offer</button>
+      <button data-tab="data">Data</button>
+    </nav>
+  </header>
+
+  <section id="stats"></section>
+
+  <main>
+    <section data-view="leads">
+      <div class="bar">
+        <input id="search" type="search" placeholder="Search">
+        <select id="filter">
+          <option value="">All leads</option>
+          <option value="nosite">No website</option>
+          <option value="address">Has postal address</option>
+          <option value="phone">Has phone</option>
+        </select>
+        <button id="letters" class="primary">Print letters for selected</button>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Business</th><th>Address</th><th>Contact</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </section>
+
+    <section data-view="find" hidden>
+      <form id="findForm" class="card">
+        <h2>Find local businesses</h2>
+        <label>Around <select id="place"></select></label>
+        <label>Radius (km) <input id="km" type="number" min="0.5" max="10" step="0.5" value="2"></label>
+        <label>Type <select id="category"></select></label>
+        <label class="check"><input id="noSite" type="checkbox" checked> Only those with no website listed</label>
+        <button class="primary">Search</button>
+        <p id="findMsg" role="status"></p>
+        <p class="hint">Data © OpenStreetMap contributors. It has gaps: "no website listed" does not prove there is none. Check before you write.</p>
+      </form>
+      <div class="card">
+        <h2>Import CSV</h2>
+        <p class="hint">Columns: name, street, zip, city, phone, email, website, category, source</p>
+        <input id="csv" type="file" accept=".csv">
+        <p id="csvMsg" role="status"></p>
+      </div>
+    </section>
+
+    <section data-view="letter" hidden>
+      <div class="card">
+        <h2>Your offer letter</h2>
+        <label>Sender <textarea id="sender" rows="3"></textarea></label>
+        <label>Contact line <textarea id="contact" rows="2"></textarea></label>
+        <label>Subject <input id="subject"></label>
+        <label>Text <textarea id="body" rows="14"></textarea></label>
+        <p class="hint">{name} and {city} are filled in per business. The privacy and opt-out note is added to every letter and email.</p>
+      </div>
+    </section>
+
+    <section data-view="data" hidden>
+      <div class="card">
+        <h2>Backup and export</h2>
+        <p class="hint">Everything is stored in this browser only. Back it up.</p>
+        <button id="exportCsv">Leads as CSV</button>
+        <button id="backup">Full backup</button>
+        <label>Restore backup <input id="restore" type="file" accept=".json"></label>
+      </div>
+      <div class="card">
+        <h2>Do not contact</h2>
+        <p class="hint">Applies to all projects. Blocked businesses are never imported again.</p>
+        <ul id="blocked"></ul>
+      </div>
+      <div class="card">
+        <h2>The rules (Germany)</h2>
+        <ul>
+          <li><b>Letters:</b> generally fine until they object.</li>
+          <li><b>Visits:</b> usually fine. Leave if asked.</li>
+          <li><b>Calls:</b> only if the business can be presumed to want it. A website offer often won't pass, especially for sole traders.</li>
+          <li><b>Email:</b> only after an explicit yes. The button unlocks when you record who agreed and how.</li>
+        </ul>
+        <p class="hint">Not legal advice.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="print"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
