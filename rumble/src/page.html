@@ -1,0 +1,57 @@
+<title>Puddle Kings</title>
+<meta name="claude:search" content="A phone game: a lane battle card game on a rainy night street, where you place troops to knock down the rival towers before the computer knocks down yours. A button switches between ten graphics levels and shows the frame rate. Similar in genre to tower-battle strategy games.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #070a14; color: #fff; font: 600 14px system-ui, sans-serif; overflow: hidden; touch-action: none; }
+  #app { height: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #top { position: absolute; left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top)); display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 6px; }
+  .chip { background: rgba(8,12,24,.72); border-radius: 10px; padding: 5px 9px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; pointer-events: auto; }
+  #level { background: #ffb23e; color: #1a1205; border-radius: 10px; padding: 6px 10px; font-weight: 800; }
+  #levelName, #fps { display: block; font-size: 10px; opacity: .75; margin-top: 2px; }
+  #mute { font-size: 10px; background: rgba(8,12,24,.72); border-radius: 8px; padding: 4px 8px; margin-top: 4px; }
+  #score1 { text-align: center; font-size: 18px; }
+  #you { color: #ff6a5e; } #rival { color: #a99cff; }
+  #time { display: block; font-size: 12px; }
+  #double { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 22px; font-weight: 900; text-shadow: 0 2px 8px #000; pointer-events: none; }
+  #bar { padding: 6px 8px max(8px, env(safe-area-inset-bottom)); background: #10152a; }
+  #cards { display: grid; grid-template-columns: 34px repeat(4, 1fr); gap: 6px; align-items: end; }
+  #nextBox { text-align: center; font-size: 9px; opacity: .8; } #next { display: block; font-size: 22px; }
+  .card { position: relative; height: 76px; border-radius: 10px; background: linear-gradient(#2b3560, #1a2142); overflow: hidden; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .card b { font-size: 28px; line-height: 1.1; } .card span { font-size: 10px; white-space: nowrap; }
+  .card i { position: absolute; left: 4px; top: 3px; font-style: normal; background: #ffb23e; color: #1a1205; border-radius: 50%; width: 18px; height: 18px; font-size: 12px; font-weight: 800; }
+  .card u { position: absolute; left: 0; right: 0; top: 0; background: rgba(0,0,0,.55); }
+  .card.on { outline: 3px solid #fff; transform: translateY(-4px); }
+  .card.poor b, .card.poor span { opacity: .55; }
+  #energy { position: relative; height: 16px; background: #060915; border-radius: 8px; margin-top: 7px; overflow: hidden; }
+  #fill { height: 100%; background: linear-gradient(90deg, #ff9d2e, #ffd34d); }
+  #volts { position: absolute; left: 8px; top: 0; font-size: 12px; font-weight: 900; text-shadow: 0 1px 2px #000; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(6,9,20,.72); text-align: center; padding: 24px; z-index: 2; }
+  .screen[hidden], [hidden] { display: none; }
+  .screen h1 { font-size: 38px; line-height: 1; }
+  .big { background: #ff3b2f; border-radius: 14px; padding: 14px 44px; font-size: 20px; font-weight: 900; }
+  .screen p { max-width: 300px; font-weight: 500; opacity: .9; line-height: 1.45; }
+</style>
+<div id="app">
+  <div id="stage">
+    <canvas id="gl"></canvas><canvas id="hud"></canvas>
+    <div id="top">
+      <div><button id="level"></button><span id="levelName"></span><span id="fps"></span></div>
+      <div class="chip" id="score1"><span id="you">0</span> ♛ <span id="rival">0</span><span id="time">3:00</span></div>
+      <div><button id="mute">Sound on</button></div>
+    </div>
+    <div id="double" hidden>DOUBLE VOLTS</div>
+    <div class="screen" id="start">
+      <h1>PUDDLE<br>KINGS</h1>
+      <p>Break the violet towers before they break yours. Tap a card, then tap your half of the street.</p>
+      <button class="big" id="play">Play</button>
+    </div>
+    <div class="screen" id="end" hidden><h1 id="verdict"></h1><p id="score"></p><button class="big" id="again">Play again</button></div>
+  </div>
+  <div id="bar">
+    <div id="cards"><div id="nextBox">next<span id="next"></span></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div></div>
+    <div id="energy"><div id="fill"></div><span id="volts"></span></div>
+  </div>
+</div>
