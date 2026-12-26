@@ -1,5 +1,7 @@
 import { createGame, step, play, canDeploy, autoPlay, CARDS, MATCH, OVERTIME } from './sim.js';
-import { createRenderer, portraits, LEVEL_NAMES } from './render.js';
+import { createRenderer, LEVEL_NAMES } from './render.js';
+import { createMenu, icon, tip } from './menu.js';
+import { CHESTS } from './meta.js';
 import { TEAM } from './models.js';
 import { createSound } from './sound.js';
 
@@ -9,7 +11,9 @@ const q = new URLSearchParams(location.search);
 const shot = q.get('shot');
 const R = createRenderer(canvas);
 const DT = 1 / 60;
-let game = createGame(Number(q.get('seed')) || (shot ? 5 : Date.now() % 100000));
+// ?shot=S&deck=a,b,...&zap=1 are for repeatable test stills
+const testDeck = q.get('deck')?.split(',');
+let game = createGame(Number(q.get('seed')) || (shot ? 5 : Date.now() % 100000), testDeck ? { decks: [testDeck, testDeck] } : undefined);
 let level = q.has('level') ? Number(q.get('level')) : 9;
 let selected = -1, ghost = null, running = !!shot, frameNo = 0, acc = 0, last = 0, fps = 0, fpsN = 0, fpsT = 0, muted = false;
 
@@ -32,10 +36,6 @@ const sound = createSound();
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; sound.mute(muted); };
 
 /* ---------- cards ---------- */
-const ART = portraits(Object.keys(CARDS).filter(k => !CARDS[k].spell));
-const icon = k => ART[k] ? `<img src="${ART[k]}" alt="">` : '<em>⚡</em>';
-const TIP = { pips: '3 quick little fighters', brolly: 'Tough tank that soaks damage', slinger: 'Long range, also hits flyers', taxi: 'Fast, rams towers only',
-  drones: '3 weak flying shooters', golem: 'Slow giant, hits towers only', hydrant: 'Water blasts hit ground groups', zap: 'Lightning anywhere, weaker on towers' };
 const cardEls = [...document.querySelectorAll('.card')];
 let shown = '';
 function drawCards() {
@@ -46,7 +46,7 @@ function drawCards() {
     cardEls.forEach((el, i) => { const c = CARDS[p.hand[i]]; el.innerHTML = `<b>${icon(p.hand[i])}</b><span>${c.name}</span><i>${c.cost}</i><u></u>`; el.classList.toggle('on', i === selected); });
     $('next').innerHTML = icon(p.queue[0]);
     $('tip').hidden = selected < 0;
-    if (selected >= 0) $('tip').textContent = `${CARDS[p.hand[selected]].name}: ${TIP[p.hand[selected]]}`;
+    if (selected >= 0) $('tip').textContent = `${CARDS[p.hand[selected]].name}: ${tip(p.hand[selected])}`;
   }
   cardEls.forEach((el, i) => { const need = CARDS[p.hand[i]].cost; el.classList.toggle('poor', p.energy < need); const u = el.querySelector('u'); if (u) u.style.height = `${Math.max(0, 1 - p.energy / need) * 100}%`; });
   $('fill').style.width = `${p.energy * 10}%`; $('volts').textContent = Math.floor(p.energy);
@@ -84,7 +84,7 @@ function drawHud() {
   }
   for (const u of game.units) {
     if (!u.tower && u.hp >= u.max) continue;
-    const [x, y] = R.project(u.x, u.tower ? (u.king ? 5.2 : 6.2) : u.flying ? 3.4 : u.type === 'golem' || u.type === 'brolly' ? 4 : 2.6, u.z, W, H);
+    const [x, y] = R.project(u.x, u.tower ? (u.king ? 6 : 6.2) : u.flying ? 3.4 : u.type === 'golem' || u.type === 'brolly' ? 4 : 2.6, u.z, W, H);
     const w = u.tower ? (u.king ? 62 : 48) : 24;
     h2d.fillStyle = 'rgba(8,10,18,.75)'; h2d.fillRect(x - w / 2 - 1, y - 1, w + 2, u.tower ? 9 : 6);
     h2d.fillStyle = TEAM[u.team].main; h2d.fillRect(x - w / 2, y, w * Math.max(0, u.hp / u.max), u.tower ? 7 : 4);
@@ -97,11 +97,13 @@ function drawHud() {
   $('double').hidden = game.t < MATCH - 60 || game.t > MATCH - 55;
 }
 
-function restart() {
-  R.reset(); game = createGame(Date.now() % 100000); selected = -1; $('end').hidden = true; running = true;
+const menu = createMenu({ sound, onBattle: battle });
+function battle() {
+  R.reset(); game = createGame(Date.now() % 100000, menu.match()); selected = -1; shown = ''; acc = 0;
+  menu.hide(); $('end').hidden = true; running = true; resize();
 }
-$('again').onclick = restart;
-$('play').onclick = () => { sound.start(); $('start').hidden = true; running = true; };
+$('again').onclick = () => { $('end').hidden = true; running = false; menu.show(); };
+if (!shot) menu.show();
 
 function tick() {
   step(game, DT);
@@ -113,6 +115,10 @@ function tick() {
   if (game.over && $('end').hidden) {
     $('verdict').textContent = game.over.winner === 0 ? 'You win!' : game.over.winner === 1 ? 'Rival wins' : 'Draw';
     $('score').textContent = `${game.crowns[0]} : ${game.crowns[1]} crowns`;
+    if (!shot) {
+      const r = menu.finish({ winner: game.over.winner, crowns: game.crowns[0], played: game.played });
+      $('rewards').innerHTML = `<b>${r.trophies >= 0 ? '+' : ''}${r.trophies} 🏆</b><b>+${r.coins} 🪙</b><b>+${r.xp} XP</b>` + (r.chest ? `<p>${CHESTS[r.chest].icon} ${CHESTS[r.chest].name} added to your chests</p>` : '') + (r.district ? `<p>📍 New district: ${r.district}!</p>` : '');
+    }
     sound.play(game.over.winner === 0 ? 'win' : 'lose');
     $('end').hidden = false;
   }
@@ -124,14 +130,12 @@ function loop(now) {
   if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsN = fpsT = 0; $('fps').textContent = `${fps} fps`; }
   let n = 0;
   if (running) for (acc += real; acc >= DT && n < 6; acc -= DT, n++) tick();
-  R.frame(game, game.t, n * DT, frameNo++);
-  drawHud(); drawCards();
+  if (!menu.open) { R.frame(game, game.t, n * DT, frameNo++); drawHud(); drawCards(); }
   requestAnimationFrame(loop);
 }
 
 if (shot) {
   // deterministic still: replay the same match to the same second
-  $('start').hidden = true;
   let wait = 0;
   const end = Number(shot);
   const go = (ticks, render) => {
@@ -143,6 +147,7 @@ if (shot) {
   };
   go(Math.max(0, Math.round(end / DT) - 30), false);
   go(Math.min(30, Math.round(end / DT)), true);
+  if (q.has('zap')) { game.players[0].energy = 10; const i = game.players[0].hand.indexOf('zap'); play(game, 0, i, 2, -3); for (let k = 0; k < Number(q.get('zap')); k++) { tick(); R.frame(game, game.t, DT, frameNo++); } }
   drawHud(); drawCards(); $('fps').textContent = '';
   window.__ready = true;
 } else requestAnimationFrame(loop);

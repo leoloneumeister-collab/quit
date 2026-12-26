@@ -45,7 +45,9 @@ export function createSound(Ctx = window.AudioContext || window.webkitAudioConte
     splash: () => { hiss(2200, 0.45, 0.24, { to: 500, q: 0.7 }); for (let i = 0; i < 5; i++) tone(rnd(500, 1400), 0.06, 0.05, { at: rnd(0.05, 0.35), to: rnd(1500, 2200) }); },
     die: () => { tone(rnd(300, 360), 0.3, 0.14, { type: 'triangle', to: 90 }); hiss(800, 0.25, 0.14, { to: 200, type: 'lowpass' }); },
     zap: () => { for (let i = 0; i < 6; i++) hiss(rnd(2000, 6000), 0.05, 0.25, { at: i * 0.035, type: 'highpass' }); hiss(5000, 0.9, 0.4, { to: 80, type: 'lowpass', at: 0.05 }); tone(70, 0.9, 0.5, { to: 30, at: 0.08 }); },
+    charge: () => { tone(120, 0.6, 0.22, { type: 'sawtooth', to: 1400, attack: 0.4 }); hiss(800, 0.6, 0.12, { to: 6000, attack: 0.5 }); },
     towerDown: () => { tone(90, 1.6, 0.7, { to: 25 }); hiss(2500, 1.8, 0.45, { to: 60, type: 'lowpass' }); for (let i = 0; i < 14; i++) hiss(rnd(300, 2500), 0.09, 0.2, { at: rnd(0.15, 1.3), q: 3 }); bell(196, 0.3, 0.16); },
+    chest: () => { hiss(600, 0.4, 0.25, { to: 3000, attack: 0.2 }); [659, 831, 988, 1319, 1661].forEach((f, i) => bell(f, 0.3 + i * 0.09, 0.14)); },
     win: () => { [523, 659, 784, 1047].forEach((f, i) => bell(f, i * 0.14, 0.2)); },
     lose: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.6, 0.18, { type: 'triangle', at: i * 0.2 })); },
   };

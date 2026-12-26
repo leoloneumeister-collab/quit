@@ -21,7 +21,7 @@
   #nextBox { text-align: center; font-size: 9px; opacity: .8; } #next { display: block; font-size: 22px; }
   .card { position: relative; height: 90px; border-radius: 10px; background: linear-gradient(#2b3560, #1a2142); overflow: hidden; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .card b { height: 66px; display: grid; place-items: center; } .card img { width: 68px; height: 68px; pointer-events: none; } .card em { font-style: normal; font-size: 38px; }
-  #next img { width: 34px; height: 34px; } #next em { font-style: normal; } .card span { font-size: 10px; white-space: nowrap; }
+  #next img { width: 34px; height: 34px; } #next em { font-style: normal; } .card span { font-size: 10px; line-height: 1.1; text-align: center; }
   .card i { position: absolute; z-index: 1; left: 3px; top: 3px; font-style: normal; background: #b02be0; border: 2px solid #ffc4fa; color: #fff; border-radius: 50%; width: 24px; height: 24px; line-height: 20px; text-align: center; font-size: 14px; font-weight: 900; }
   .card u { position: absolute; left: 0; right: 0; top: 0; background: rgba(0,0,0,.55); }
   .card.on { outline: 3px solid #fff; transform: translateY(-4px); }
@@ -40,7 +40,48 @@
   .screen h1 { font-size: 38px; line-height: 1; }
   .big { background: #ff3b2f; border-radius: 14px; padding: 14px 44px; font-size: 20px; font-weight: 900; }
   .screen p { max-width: 300px; font-weight: 500; opacity: .9; line-height: 1.45; }
+  #menu { position: fixed; inset: 0; z-index: 10; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; background: radial-gradient(circle at 50% 0, #2c3b73, #0a0e1f 70%); }
+  #menu[hidden], #modal[hidden] { display: none; }
+  #wallet { display: flex; justify-content: space-between; gap: 6px; padding: max(10px, env(safe-area-inset-top)) 10px 8px; }
+  #wallet span { flex: 1; text-align: center; background: #05081599; border-radius: 10px; padding: 6px 2px; }
+  #mBody { flex: 1; overflow-y: auto; padding: 4px 10px 16px; touch-action: pan-y; }
+  #mBody h2 { font-size: 17px; margin: 12px 0 8px; } #mBody h2 small { font-weight: 500; opacity: .65; font-size: 12px; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); background: #10152a; padding-bottom: env(safe-area-inset-bottom); }
+  nav button { position: relative; background: none; padding: 9px 0; font-size: 22px; opacity: .55; } nav span { display: block; font-size: 11px; }
+  nav button.on { opacity: 1; background: #222c57; } nav button.dot::after { content: ''; position: absolute; top: 6px; right: 28%; width: 10px; height: 10px; border-radius: 50%; background: #ff3b2f; }
+  .hero { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+  .hero h1 { font-size: 52px; line-height: .95; text-shadow: 0 4px 0 #a81f22; } .district { font-size: 24px; font-weight: 900; }
+  .big:disabled, button:disabled { opacity: .4; }
+  .grid { display: grid; gap: 7px; } .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { position: relative; display: flex; flex-direction: column; align-items: center; background: #1c2449; border: 2px solid #6f7fb8; border-radius: 10px; padding: 2px 2px 6px; min-width: 0; }
+  .tile.rare { border-color: #ff9d2e; } .tile.epic { border-color: #c44dff; box-shadow: inset 0 0 14px #c44dff55; }
+  .tile.inDeck { background: #2b4a3a; } .tile.locked b { filter: grayscale(1) brightness(.75); } .tile.empty { justify-content: center; min-height: 110px; border-style: dashed; opacity: .4; font-size: 28px; }
+  .tile b, .art { height: 62px; display: grid; place-items: center; } .tile img { width: 64px; height: 64px; } .tile em, .art em { font-style: normal; font-size: 36px; }
+  .tile span { font-size: 10px; line-height: 1.15; text-align: center; height: 23px; overflow: hidden; } .tile small { font-size: 10px; opacity: .8; }
+  .tile i { position: absolute; left: 2px; top: 2px; font-style: normal; background: #b02be0; border-radius: 50%; width: 19px; height: 19px; line-height: 19px; font-size: 11px; font-weight: 900; }
+  .tile u { position: absolute; right: 2px; top: 2px; text-decoration: none; background: #2fb45a; border-radius: 6px; padding: 0 4px; animation: bob 1s infinite alternate; }
+  .bar { width: 90%; height: 5px; background: #05081599; border-radius: 3px; overflow: hidden; margin-top: 3px; } .bar div { height: 100%; background: #4ee07a; }
+  .chips { display: flex; gap: 6px; margin-bottom: 8px; } .chips button { background: #1c2449; border-radius: 20px; padding: 5px 14px; text-transform: capitalize; } .chips button.on { background: #ffb23e; color: #1a1205; }
+  .slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 108px; background: #1c2449; border-radius: 12px; padding: 8px; text-align: center; font-size: 12px; }
+  .slot b { font-size: 38px; } .slot.empty { border: 2px dashed #6f7fb8; background: none; opacity: .5; }
+  .day { background: #1c2449; border-radius: 10px; padding: 9px 2px; text-align: center; } .day b { display: block; font-size: 15px; } .day.done { opacity: .35; } .day.today { outline: 3px solid #ffd34d; animation: bob 1s infinite alternate; }
+  .wide { width: 100%; margin-top: 10px; } .alt { background: #2b3560; border-radius: 12px; padding: 11px; }
+  .quest { display: flex; gap: 10px; align-items: center; background: #1c2449; border-radius: 12px; padding: 10px; margin-bottom: 8px; } .quest > div { flex: 1; } .quest .bar { width: 100%; margin: 6px 0 4px; }
+  .quest button { background: #2fb45a; border-radius: 10px; padding: 10px 14px; font-weight: 900; }
+  #modal { position: fixed; inset: 0; background: #000b; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 11; }
+  .sheet { width: 100%; max-width: 360px; max-height: 100%; overflow-y: auto; touch-action: pan-y; background: #151c3b; border-radius: 18px; padding: 16px; text-align: center; }
+  .sheet p { margin: 6px 0; opacity: .85; } .art { height: 130px; border-radius: 14px; background: #222c57; } .art img { width: 130px; height: 130px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; } .stats div { background: #0b1022; border-radius: 8px; padding: 5px; } .stats small { display: block; opacity: .6; font-size: 10px; }
+  .loot .tile { animation: pop .45s backwards cubic-bezier(.2, 1.8, .5, 1); margin-top: 8px; }
+  #rewards { text-align: center; } #rewards b { display: inline-block; margin: 0 8px; font-size: 20px; animation: pop .5s backwards cubic-bezier(.2, 1.8, .5, 1); }
+  @keyframes pop { from { scale: 0; rotate: -12deg; } } @keyframes bob { to { translate: 0 -3px; } }
 </style>
+<div id="menu" hidden>
+  <div id="wallet"></div>
+  <div id="mBody"></div>
+  <nav><button data-tab="battle">⚔️<span>Battle</span></button><button data-tab="cards">🃏<span>Cards</span></button><button data-tab="chests">🎁<span>Chests</span></button><button data-tab="daily">📅<span>Daily</span></button></nav>
+  <div id="modal" hidden></div>
+</div>
 <div id="app">
   <div id="stage">
     <canvas id="gl"></canvas><canvas id="hud"></canvas>
@@ -50,12 +91,7 @@
       <div><button id="mute">Sound on</button></div>
     </div>
     <div id="double" hidden>DOUBLE MANA</div>
-    <div class="screen" id="start">
-      <h1>CLASH<br>BERLIN</h1>
-      <p>Take the violet TV towers and Brandenburg Gate before they take yours. Tap a card, then tap your side of the Spree.</p>
-      <button class="big" id="play">Play</button>
-    </div>
-    <div class="screen" id="end" hidden><h1 id="verdict"></h1><p id="score"></p><button class="big" id="again">Play again</button></div>
+    <div class="screen" id="end" hidden><h1 id="verdict"></h1><p id="score"></p><div id="rewards"></div><button class="big" id="again">Continue</button></div>
   </div>
   <div id="bar">
     <div id="tip" hidden></div>

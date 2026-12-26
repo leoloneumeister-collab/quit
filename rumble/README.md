@@ -9,9 +9,16 @@ You (red) against a computer rival (violet). 3 minutes, then sudden-death overti
 ```sh
 npm install
 npm run build     # writes dist/index.html, one self-contained file
-npm test          # plays 200 simulated matches
+npm test          # plays 2000 simulated matches and checks the progression rules
 node shots.mjs screens 0,9 63   # same moment at chosen graphics levels (needs Playwright)
 ```
+
+## The game
+
+- 50 characters plus the Tower Zap spell; you take 8 into a match
+- Menu: Battle, Cards (collection, upgrades, deck), Chests and shop, Daily reward and quests
+- Trophies unlock Berlin districts; coins and diamonds come from playing only, no real-money purchases
+- Progress is saved in the browser (`localStorage`)
 
 Tap the LEVEL button in game to switch graphics levels 0-9 and compare frame rates.
 `?shot=63&level=8` renders a repeatable still; add `&noblur` to switch motion blur off.
@@ -29,4 +36,5 @@ Tap the LEVEL button in game to switch graphics levels 0-9 and compare frame rat
 | 8 | rain, ripples, splashes, spray, motion blur, weighted camera |
 | 9 | ACES tone map, teal/amber grade, vignette, grain, corner fringing |
 
-Code: `src/sim.js` (rules and AI), `src/render.js` (graphics), `src/models.js`, `src/main.js` (input, HUD).
+Code: `src/sim.js` (rules and AI), `src/roster.js` (characters), `src/meta.js` (progression), `src/menu.js`, `src/render.js`, `src/models.js`, `src/sound.js`, `src/main.js`.
+Test stills also take `&deck=a,b,...` and `&zap=frames`.

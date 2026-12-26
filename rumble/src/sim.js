@@ -1,24 +1,27 @@
 // Pure game rules: no DOM, no three.js, so it runs in node too.
+import { ROSTER } from './roster.js';
 export const CARDS = {
   pips:    { name: 'Wurst Gang',   cost: 3, count: 3, hp: 220,  dmg: 60,  rate: 1.0, range: 0.5, speed: 2.2, r: 0.35 },
   brolly:  { name: 'Berlin Bear',cost: 4, count: 1, hp: 1300, dmg: 130, rate: 1.4, range: 0.6, speed: 1.3, r: 0.55 },
   slinger: { name: 'Prussian Archer',     cost: 3, count: 1, hp: 300,  dmg: 90,  rate: 1.1, range: 5.0, speed: 1.5, r: 0.4, shot: 'bolt', air: true },
   taxi:    { name: 'Trabi Rammer',  cost: 5, count: 1, hp: 1100, dmg: 220, rate: 1.5, range: 0.6, speed: 3.2, r: 0.7, towersOnly: true },
-  drones:  { name: 'Pigeon Gang', cost: 3, count: 3, hp: 130,  dmg: 45,  rate: 0.9, range: 1.6, speed: 2.6, r: 0.3, flying: true, air: true, shot: 'bolt' },
-  golem:   { name: 'Wall Golem',  cost: 6, count: 1, hp: 2600, dmg: 190, rate: 1.8, range: 0.7, speed: 1.0, r: 0.8, towersOnly: true },
+  drones:  { name: 'Pigeon Gang', cost: 3, count: 3, hp: 100,  dmg: 33,  rate: 0.9, range: 1.6, speed: 2.6, r: 0.3, flying: true, air: true, shot: 'bolt' },
+  golem:   { name: 'Wall Golem',  cost: 6, count: 1, hp: 2900, dmg: 230, rate: 1.8, range: 0.7, speed: 1.0, r: 0.8, towersOnly: true },
   hydrant: { name: 'Street Pump',     cost: 4, count: 1, hp: 450,  dmg: 110, rate: 1.6, range: 4.0, speed: 1.2, r: 0.5, shot: 'glob', splash: 1.6 },
   zap:     { name: 'Tower Zap',   cost: 4, spell: true, dmg: 330, area: 2.6 },
 };
-export const DECK = Object.keys(CARDS);
+for (const [id, c] of Object.entries(ROSTER)) CARDS[id] = c;
+export const DECK = ['pips', 'brolly', 'slinger', 'taxi', 'drones', 'golem', 'hydrant', 'zap']; // starter deck
+export const levelBoost = lvl => 1 + 0.08 * (lvl - 1);
 export const RIVER = 1.0, BRIDGE_X = 5, HALF_W = 8.5, HALF_L = 14.5;
 export const MATCH = 180, OVERTIME = 60;
 
-export function createGame(seed = 1) {
+export function createGame(seed = 1, { decks = [DECK, DECK], levels = [{}, {}] } = {}) {
   let s = seed >>> 0;
   const rand = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const g = { t: 0, rand, units: [], shots: [], events: [], nextId: 1, over: null, crowns: [0, 0], aiWait: 3, players: [] };
+  const g = { t: 0, rand, units: [], shots: [], events: [], nextId: 1, over: null, crowns: [0, 0], aiWait: 3, players: [], levels, played: 0 };
   for (let team = 0; team < 2; team++) {
-    const q = DECK.slice();
+    const q = decks[team].slice();
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     g.players.push({ energy: 5, hand: q.slice(0, 4), queue: q.slice(4) });
   }
@@ -52,12 +55,14 @@ export function play(g, team, slot, x, z) {
   p.energy -= c.cost;
   p.queue.push(key);
   p.hand[slot] = p.queue.shift();
-  if (c.spell) { g.shots.push({ kind: 'zap', team, x, z, t: 0.5 }); return true; }
+  if (team === 0) g.played++;
+  const k = levelBoost(g.levels[team][key] || 1);
+  if (c.spell) { g.shots.push({ kind: 'zap', team, x, z, t: 0.6, dmg: c.dmg * k }); g.events.push({ e: 'charge', x, z, team }); return true; }
   for (let i = 0; i < c.count; i++) {
     const a = (i / c.count) * Math.PI * 2;
     const off = c.count > 1 ? 0.8 : 0;
     g.units.push({ id: g.nextId++, team, type: key, x: x + Math.cos(a) * off, z: z + Math.sin(a) * off,
-      hp: c.hp, max: c.hp, dmg: c.dmg, rate: c.rate, range: c.range, speed: c.speed, r: c.r * 1.25, air: c.air,
+      hp: c.hp * k, max: c.hp * k, dmg: c.dmg * k, rate: c.rate, range: c.range, speed: c.speed, r: c.r * 1.25, air: c.air,
       flying: c.flying, shot: c.shot, splash: c.splash, towersOnly: c.towersOnly, cd: 0.5, spawn: 0.6,
       awake: true, face: team === 0 ? Math.PI : 0, moving: false });
   }
@@ -111,7 +116,7 @@ export function step(g, dt) {
     if (inRange) {
       if (u.cd <= 0) {
         u.cd = u.rate; u.attack = g.t;
-        g.events.push({ e: u.shot ? u.tower ? 'cannon' : u.type : 'hit', team: u.team, type: u.type });
+        g.events.push({ e: !u.shot ? 'hit' : u.tower ? 'cannon' : u.shot === 'glob' ? 'hydrant' : u.flying ? 'drones' : 'slinger', team: u.team });
         if (u.shot) g.shots.push({ kind: u.shot, team: u.team, x: u.x, z: u.z, y: u.tower ? 3.4 : u.flying ? 2.2 : 0.9, to: v, dmg: u.dmg, splash: u.splash });
         else hurt(g, v, u.dmg);
       }
@@ -152,8 +157,8 @@ export function step(g, dt) {
     if (s.kind === 'zap') {
       s.t -= dt;
       if (s.t <= 0) {
-        for (const v of g.units) if (v.team !== s.team && Math.hypot(v.x - s.x, v.z - s.z) < CARDS.zap.area + v.r) hurt(g, v, CARDS.zap.dmg * (v.tower ? 0.4 : 1));
-        g.events.push({ e: 'zap', x: s.x, z: s.z }); s.done = true;
+        for (const v of g.units) if (v.team !== s.team && Math.hypot(v.x - s.x, v.z - s.z) < CARDS.zap.area + v.r) hurt(g, v, s.dmg * (v.tower ? 0.4 : 1));
+        g.events.push({ e: 'zap', x: s.x, z: s.z, team: s.team }); s.done = true;
       }
       continue;
     }
