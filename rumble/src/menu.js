@@ -1,6 +1,7 @@
 // The screens between matches.
 import { CARDS } from './sim.js';
 import { TIPS } from './roster.js';
+import { ABILITY } from './abilities.js';
 import { portrait, preview } from './preview.js';
 import * as M from './meta.js';
 import { openShow } from './chest.js';
@@ -8,7 +9,8 @@ import { createOnline } from './online.js';
 
 export const BASE_TIP = { pips: '3 quick little fighters', brolly: 'Tough tank that soaks damage', slinger: 'Long range, also hits flyers', taxi: 'Fast, rams towers only',
   drones: '3 weak flying shooters', golem: 'Slow giant, hits towers only', hydrant: 'Water blasts hit ground groups', zap: 'Lightning from your towers, weaker on towers' };
-export const tip = id => BASE_TIP[id] || TIPS[CARDS[id].role];
+export const tip = id => ABILITY[id].text;
+const kind = id => BASE_TIP[id] || TIPS[CARDS[id].role];
 export const icon = id => CARDS[id].spell ? '<em>⚡</em>' : `<img src="${portrait(id)}" alt="">`;
 
 export function createMenu({ sound, onBattle, onDuel }) {
@@ -95,7 +97,7 @@ export function createMenu({ sound, onBattle, onDuel }) {
     const c = CARDS[id], own = state.cards[id], lvl = own?.lvl || 1, k = 1 + 0.08 * (lvl - 1), up = own && lvl < M.MAX;
     const stats = c.spell ? [['Damage', Math.round(c.dmg * k)], ['Radius', c.area]]
       : [['Health', Math.round(c.hp * k)], ['Damage', Math.round(c.dmg * k)], ['Per second', Math.round(c.dmg * k / c.rate)], ['Range', c.range < 1 ? 'melee' : c.range], ['Speed', c.speed >= 2.5 ? 'fast' : c.speed >= 1.5 ? 'medium' : 'slow'], ['Count', c.count]];
-    popup(`<div class="art ${M.rarity(id)}">${c.spell ? icon(id) : '<canvas id="view" width="420" height="420"></canvas>'}</div><h2>${c.name}</h2><p>${tip(id)} · ${M.rarity(id)} · ${c.cost} mana${own ? ` · Level ${lvl}` : ''}</p>
+    popup(`<div class="art ${M.rarity(id)}">${c.spell ? icon(id) : '<canvas id="view" width="420" height="420"></canvas>'}</div><h2>${c.name}</h2><p class="power">★ ${tip(id)}</p><p>${kind(id)} · ${M.rarity(id)} · ${c.cost} mana${own ? ` · Level ${lvl}` : ''}</p>
       <div class="stats">${stats.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>
       ${own ? `${up ? `<p>Cards ${own.copies}/${M.NEED[lvl - 1]}</p><button class="big wide" data-up="${id}" ${M.canUpgrade(state, id) ? '' : 'disabled'}>Upgrade 🪙 ${M.PRICE[lvl - 1]}</button>` : '<p>Max level</p>'}
       <button class="wide alt" data-deck="${id}" ${!state.deck.includes(id) && state.deck.length >= 8 ? 'disabled' : ''}>${state.deck.includes(id) ? 'Remove from deck' : state.deck.length >= 8 ? 'Deck full: remove one first' : 'Add to deck'}</button>` : '<p>🔒 Find this one in chests.</p>'}

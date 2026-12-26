@@ -1,9 +1,13 @@
 import assert from 'node:assert';
 import { createGame, step, play, autoPlay, canDeploy, CARDS } from './src/sim.js';
 import * as M from './src/meta.js';
+import { ABILITY } from './src/abilities.js';
 
 const ids = Object.keys(CARDS);
 assert.equal(ids.filter(i => !CARDS[i].spell).length, 50, '50 characters');
+assert(ids.every(i => ABILITY[i]?.text), 'every card has an ability');
+const effect = i => JSON.stringify({ ...ABILITY[i], text: 0 });
+assert.equal(new Set(ids.map(effect)).size, ids.length, 'no two abilities are the same');
 
 let s = 99; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
 const deck = () => { const p = ids.slice(), d = []; while (d.length < 8) d.push(p.splice(Math.floor(rand() * p.length), 1)[0]); return d; };

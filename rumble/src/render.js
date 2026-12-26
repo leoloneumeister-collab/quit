@@ -312,6 +312,11 @@ export function createRenderer(canvas) {
         m.userData.airborne = u.spawn > 0; m.userData.since = since;
       }
       m.material.emissive.setScalar(u.hit > 0 ? 0.55 : 0);
+      if (!u.tower) {
+        if (u.mini && u.type === 'golem') m.scale.multiplyScalar(0.55);
+        m.visible = !u.hidden || Math.sin(t * 6) > 0.6;   // the White Lady only flickers into view
+        if (u.hit <= 0 && (u.stun > 0 || u.slowT > 0 || u.shield > 0 || u.burnT > 0)) m.material.emissive.set(u.stun > 0 ? '#6a5200' : u.burnT > 0 ? '#5a1e00' : u.slowT > 0 ? '#08305a' : '#33384a');
+      }
       if (u.king && u.hit <= 0 && level >= 4) m.material.emissive.set('#6b4e22'); // floodlit gate
       if (level >= 8 && u.type === 'taxi' && u.moving && dt > 0)
         for (const sx of [-0.5, 0.5]) emit(u.x - Math.sin(u.face) * 0.8 + Math.cos(u.face) * sx, 0.12, u.z - Math.cos(u.face) * 0.8 - Math.sin(u.face) * sx, 2, 1.6, '#4f6788');
@@ -381,6 +386,11 @@ export function createRenderer(canvas) {
       if (e.e === 'die') emit(e.x, 0.6, e.z, 26, 3, TEAM[e.team].main);
       if (e.e === 'splash') { emit(e.x, 0.3, e.z, 34, 3.5, '#4fb6e8'); shake = Math.max(shake, 0.06); }
       if (e.e === 'towerDown') { emit(e.x, 1.5, e.z, 160, 7, '#ffb35a', 4); shake = 0.45; }
+      if (e.e === 'fx') { // ability effects: a ring in the colour of what it does
+        const color = { heal: '#5dff8a', stun: '#ffe14a', slow: '#5ab8ff', boom: '#ff8a3a', shield: '#dfe8ff', crit: '#ff4a6a', dodge: '#c9a0ff', mana: '#d44bff' }[e.kind];
+        ringFx(e.x, e.z, color, 0.45, 0.3, Math.max(1.2, e.r));
+        emit(e.x, 0.9, e.z, e.kind === 'boom' ? 30 : 8, e.kind === 'boom' ? 4 : 1.6, color, 2);
+      }
       if (e.e === 'charge') { ringFx(e.x, e.z, 0x6fb8ff, 0.6, 3.2, 0.4); ringFx(e.x, e.z, 0xffffff, 0.6, 2.6, 2.6); }
       if (e.e === 'zap') { strike(e.x, e.z, e.team); emit(e.x, 0.2, e.z, 130, 7, '#bfe8ff', 4); shake = Math.max(shake, 0.35); }
     }

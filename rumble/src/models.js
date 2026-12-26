@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ROSTER } from './roster.js';
+import { SHAPE, GEAR } from './looks.js';
 
 // each model is one merged, vertex-coloured geometry: one draw call per unit
 const col = new THREE.Color();
@@ -262,13 +263,23 @@ function shade(g) {
   }
   return g;
 }
+// a roster figure: the shared rig, stretched to its own build, plus its own gear
+function figure(type, t) {
+  const look = ROSTER[type].look, body = RIGS[look.rig](look, t), [w, h] = SHAPE[type] || [1, 1];
+  for (const g of body) {
+    g.scale(w, h, w);
+    const a = g.attributes.aAnim;
+    for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * w, a.getY(i) * h, a.getZ(i) * w);
+  }
+  return [...body, ...(GEAR[type] ? GEAR[type](t) : [])];
+}
 const cache = new Map();
 export function model(type, team) {
   const k = type + team;
   if (!cache.has(k)) {
-    const g = mergeGeometries(BUILD[type] ? BUILD[type](TEAM[team], team) : RIGS[ROSTER[type].look.rig](ROSTER[type].look, TEAM[team]));
+    const g = mergeGeometries(BUILD[type] ? BUILD[type](TEAM[team], team) : figure(type, TEAM[team]));
     cache.set(k, type === 'tower' || type === 'king' ? g : shade(g));
   }
   return cache.get(k);
 }
-export { part, box, cyl, ball, cone, mergeGeometries };
+export { part, box, rbox, cyl, ball, cone, cap, ring, mergeGeometries };
