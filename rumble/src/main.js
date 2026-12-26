@@ -1,6 +1,7 @@
 import { createGame, step, play, canDeploy, autoPlay, CARDS, MATCH, OVERTIME } from './sim.js';
-import { createRenderer, LEVEL_NAMES } from './render.js';
+import { createRenderer, portraits, LEVEL_NAMES } from './render.js';
 import { TEAM } from './models.js';
+import { createSound } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('gl'), hud = $('hud'), h2d = hud.getContext('2d');
@@ -10,12 +11,12 @@ const R = createRenderer(canvas);
 const DT = 1 / 60;
 let game = createGame(Number(q.get('seed')) || (shot ? 5 : Date.now() % 100000));
 let level = q.has('level') ? Number(q.get('level')) : 9;
-let selected = -1, ghost = null, running = !!shot, frameNo = 0, acc = 0, last = 0, fps = 0, fpsN = 0, fpsT = 0, muted = false, audio;
+let selected = -1, ghost = null, running = !!shot, frameNo = 0, acc = 0, last = 0, fps = 0, fpsN = 0, fpsT = 0, muted = false;
 
 let W = 0, H = 0;
 function resize() {
   const r = stage.getBoundingClientRect(); W = r.width; H = r.height;
-  const ratio = Math.min(devicePixelRatio || 1, shot ? 2 : 1.5);
+  const ratio = Math.min(devicePixelRatio || 1, 2);
   R.resize(W, H, ratio);
   hud.width = W * ratio; hud.height = H * ratio; h2d.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
@@ -26,19 +27,15 @@ setLevel(level);
 if (q.has('fix')) R.setFixes(Number(q.get('fix')));
 if (q.has('noblur')) R.setShutter(0);
 $('level').onclick = () => setLevel((level + 1) % 10);
-$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; };
 
-function beep(f, d, type = 'square', vol = 0.05) {
-  if (muted || !audio) return;
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, audio.currentTime); o.frequency.exponentialRampToValueAtTime(f / 3, audio.currentTime + d);
-  g.gain.setValueAtTime(vol, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + d);
-  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + d);
-}
-const sounds = { spawn: [520, 0.12], die: [220, 0.15], towerDown: [110, 0.8], zap: [900, 0.35], splash: [300, 0.2] };
+const sound = createSound();
+$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; sound.mute(muted); };
 
 /* ---------- cards ---------- */
-const ICON = { pips: '👣', brolly: '☂️', slinger: '🎯', taxi: '🚕', drones: '🛸', golem: '🏮', hydrant: '🧯', zap: '⚡' };
+const ART = portraits(Object.keys(CARDS).filter(k => !CARDS[k].spell));
+const icon = k => ART[k] ? `<img src="${ART[k]}" alt="">` : '<em>⚡</em>';
+const TIP = { pips: '3 quick little fighters', brolly: 'Tough tank that soaks damage', slinger: 'Long range, also hits flyers', taxi: 'Fast, rams towers only',
+  drones: '3 weak flying shooters', golem: 'Slow giant, hits towers only', hydrant: 'Water blasts hit ground groups', zap: 'Lightning anywhere, weaker on towers' };
 const cardEls = [...document.querySelectorAll('.card')];
 let shown = '';
 function drawCards() {
@@ -46,11 +43,14 @@ function drawCards() {
   const sig = p.hand.join() + p.queue[0] + selected;
   if (sig !== shown) {
     shown = sig;
-    cardEls.forEach((el, i) => { const c = CARDS[p.hand[i]]; el.innerHTML = `<b>${ICON[p.hand[i]]}</b><span>${c.name}</span><i>${c.cost}</i><u></u>`; el.classList.toggle('on', i === selected); });
-    $('next').textContent = ICON[p.queue[0]];
+    cardEls.forEach((el, i) => { const c = CARDS[p.hand[i]]; el.innerHTML = `<b>${icon(p.hand[i])}</b><span>${c.name}</span><i>${c.cost}</i><u></u>`; el.classList.toggle('on', i === selected); });
+    $('next').innerHTML = icon(p.queue[0]);
+    $('tip').hidden = selected < 0;
+    if (selected >= 0) $('tip').textContent = `${CARDS[p.hand[selected]].name}: ${TIP[p.hand[selected]]}`;
   }
   cardEls.forEach((el, i) => { const need = CARDS[p.hand[i]].cost; el.classList.toggle('poor', p.energy < need); const u = el.querySelector('u'); if (u) u.style.height = `${Math.max(0, 1 - p.energy / need) * 100}%`; });
   $('fill').style.width = `${p.energy * 10}%`; $('volts').textContent = Math.floor(p.energy);
+  $('energy').classList.toggle('full', p.energy >= 10);
 }
 
 /* ---------- input: tap a card then the street, or drag a card onto it ---------- */
@@ -61,12 +61,12 @@ function aim(e) {
 }
 function drop() {
   if (ghost && selected >= 0) {
-    if (play(game, 0, selected, ghost.x, ghost.z)) selected = -1; else beep(140, 0.15);
+    if (play(game, 0, selected, ghost.x, ghost.z)) selected = -1; else sound.play('no');
   }
   ghost = null;
 }
 let dragging = false;
-cardEls.forEach((el, i) => el.addEventListener('pointerdown', e => { e.preventDefault(); selected = i; dragging = true; el.releasePointerCapture?.(e.pointerId); }));
+cardEls.forEach((el, i) => el.addEventListener('pointerdown', e => { e.preventDefault(); selected = i; sound.play('pick'); dragging = true; el.releasePointerCapture?.(e.pointerId); }));
 addEventListener('pointermove', e => { if (dragging) aim(e); });
 addEventListener('pointerup', e => { if (!dragging) return; dragging = false; aim(e); if (ghost) drop(); });
 addEventListener('pointercancel', () => { dragging = false; ghost = null; });
@@ -84,7 +84,7 @@ function drawHud() {
   }
   for (const u of game.units) {
     if (!u.tower && u.hp >= u.max) continue;
-    const [x, y] = R.project(u.x, u.tower ? (u.king ? 5 : 4.7) : u.flying ? 3 : 2, u.z, W, H);
+    const [x, y] = R.project(u.x, u.tower ? (u.king ? 5.2 : 6.2) : u.flying ? 3.4 : u.type === 'golem' || u.type === 'brolly' ? 4 : 2.6, u.z, W, H);
     const w = u.tower ? (u.king ? 62 : 48) : 24;
     h2d.fillStyle = 'rgba(8,10,18,.75)'; h2d.fillRect(x - w / 2 - 1, y - 1, w + 2, u.tower ? 9 : 6);
     h2d.fillStyle = TEAM[u.team].main; h2d.fillRect(x - w / 2, y, w * Math.max(0, u.hp / u.max), u.tower ? 7 : 4);
@@ -101,18 +101,19 @@ function restart() {
   R.reset(); game = createGame(Date.now() % 100000); selected = -1; $('end').hidden = true; running = true;
 }
 $('again').onclick = restart;
-$('play').onclick = () => { audio = new (window.AudioContext || window.webkitAudioContext)(); $('start').hidden = true; running = true; };
+$('play').onclick = () => { sound.start(); $('start').hidden = true; running = true; };
 
 function tick() {
   step(game, DT);
   if (game.events.length) {
     R.events(game.events);
-    for (const e of game.events) if (sounds[e.e]) beep(...sounds[e.e]);
+    for (const e of game.events) sound.play(e.e);
     game.events.length = 0;
   }
   if (game.over && $('end').hidden) {
     $('verdict').textContent = game.over.winner === 0 ? 'You win!' : game.over.winner === 1 ? 'Rival wins' : 'Draw';
     $('score').textContent = `${game.crowns[0]} : ${game.crowns[1]} crowns`;
+    sound.play(game.over.winner === 0 ? 'win' : 'lose');
     $('end').hidden = false;
   }
 }

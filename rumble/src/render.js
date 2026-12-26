@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { model, part, box, cyl, mergeGeometries, TEAM } from './models.js';
+import { model, part, box, cyl, cone, ball, mergeGeometries, TEAM } from './models.js';
 import { BRIDGE_X, RIVER } from './sim.js';
 
 export const LEVEL_NAMES = ['flat shapes', 'lighting', 'shadows', 'surfaces', 'night + lamps', 'wet ground', 'glow', 'haze', 'weather + motion', 'film grade'];
@@ -58,7 +58,7 @@ export function createRenderer(canvas) {
 
   const lift = U(0);
   const unitMat = mat.clone();
-  unitMat.onBeforeCompile = sh => { sh.uniforms.uLift = lift; sh.fragmentShader = 'uniform float uLift;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * uLift;'); };
+  unitMat.onBeforeCompile = sh => { sh.uniforms.uLift = lift; sh.fragmentShader = 'uniform float uLift;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * uLift + uLift * 1.4 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * (vColor.rgb + 0.15);'); };
 
   /* ---------- ground with puddles, ripples and a planar reflection ---------- */
   const groundU = { uTex: U(groundTexture()), uUseTex: U(1), uWet: U(1), uRain: U(1), uTime: U(0), uStreak: U(0), uRefl: U(null), uReflM: U(new THREE.Matrix4()) };
@@ -87,12 +87,13 @@ export function createRenderer(canvas) {
           vec2 uv = rp.xy/rp.w + rip*0.012 + (vec2(vn(vW.xz*3.0+uTime*uRain*0.6), vn(vW.xz*3.0+9.0))-0.5)*0.006*(1.0+river*2.0);
           vec3 refl = texture2D(uRefl, uv).rgb;
           if (puddle < 0.5) refl = (refl + texture2D(uRefl, uv+vec2(0.004,0.006)).rgb + texture2D(uRefl, uv-vec2(0.004,0.009)).rgb + texture2D(uRefl, uv+vec2(-0.005,0.015)).rgb)*0.25;
-          outgoingLight += refl * mix(0.12, 0.7, puddle) * uWet + length(rip) * vec3(0.09,0.12,0.18) * (1.0 - 0.6*uStreak);
+          float calm = mix(0.35, 1.0, smoothstep(6.0, 8.5, max(abs(vW.x), -vW.z - 5.0))); // full strength only at the edges
+          outgoingLight += refl * mix(0.08, 0.5, puddle) * uWet * mix(0.6, 1.0, calm) + length(rip) * vec3(0.09,0.12,0.18) * (1.0 - 0.6*uStreak);
           if (uStreak > 0.0) { // bright lights smear down the wet road
             vec3 s = vec3(0.0); float j = h21(floor(vW.xz*14.0));
             for (int i=-9;i<=9;i++) { vec2 o = uv + vec2((vn(vec2(vW.z*5.0, float(i)))-0.5)*0.006, (float(i)+j-0.5)*0.011);
               s += max(texture2D(uRefl, o).rgb - 0.55, 0.0) * (1.0 - abs(float(i))/10.0); }
-            outgoingLight += s / (1.0 + s*0.35) * vec3(0.17, 0.12, 0.085) * (0.7 + 0.6*puddle);
+            outgoingLight += s / (1.0 + s*0.35) * vec3(0.11, 0.08, 0.055) * (0.7 + 0.6*puddle) * calm;
           }
         }
         #include <opaque_fragment>`);
@@ -103,10 +104,13 @@ export function createRenderer(canvas) {
   /* ---------- street: bridges, kerbs, lamps, buildings ---------- */
   const solid = [], glow = [];
   for (const x of [-BRIDGE_X, BRIDGE_X]) {
-    solid.push(part(box(2.3, 0.14, 2.5), '#8a6a4c', x, 0.07, 0));
-    for (const sx of [-1.15, 1.15]) solid.push(part(box(0.14, 0.45, 2.6), '#5b4636', x + sx, 0.22, 0));
+    solid.push(part(box(2.3, 0.14, 2.5), '#8d8076', x, 0.07, 0));
+    for (const sx of [-1.25, 1.25]) {
+      solid.push(part(box(0.22, 0.42, 2.6), '#a8432f', x + sx, 0.21, 0));
+      for (const sz of [-1.3, 1.3]) solid.push(part(box(0.4, 1.15, 0.4), '#a8432f', x + sx, 0.57, sz), part(box(0.48, 0.1, 0.48), '#d9c7a0', x + sx, 1.18, sz), part(cone(0.34, 0.6, 4), '#2f6f63', x + sx, 1.52, sz, 0, Math.PI / 4));
+    }
   }
-  for (const x of [-9.3, 9.3]) solid.push(part(box(0.5, 0.35, 35), '#5a5e6e', x, 0.17, 0));
+  for (const x of [-9.3, 9.3]) solid.push(part(box(0.5, 0.12, 35), '#5a5e6e', x, 0.06, 0));
   for (const [x, z] of LAMPS) {
     solid.push(part(cyl(0.07, 0.1, 3.6, 8), '#22242e', x, 1.8, z), part(box(0.8, 0.1, 0.1), '#22242e', x - Math.sign(x) * 0.35, 3.6, z));
     glow.push(part(box(0.45, 0.2, 0.34), '#ffc474', x - Math.sign(x) * 0.6, 3.5, z));
@@ -122,7 +126,32 @@ export function createRenderer(canvas) {
     }
   };
   for (let z = -16; z <= 16; z += 4) for (const side of [-1, 1]) house(side * (11.4 + r()), z, 2.8, 2.5 + r() * 4, 3.4, -side);
-  for (let x = -12; x <= 12; x += 4.8) { house(x, -19.5 - r() * 2, 4.2, 3 + r() * 5, 3.5, 'z'); house(x, -26, 4.2, 6 + r() * 7, 3.5, 'z'); }
+  for (let x = -12; x <= 12; x += 4.8) { const near = 3 + r() * 5, d = r() * 2; if (Math.abs(x) > 9) house(x, -19.5 - d, 4.2, near, 3.5, 'z'); house(x, -28, 4.2, 4 + r() * 5, 3.5, 'z'); }
+  const lit = (geo, hex, x, y, z, rx = 0, ry = 0, rz = 0) => glow.push(part(geo, hex, x, y, z, rx, ry, rz));
+  const add = (geo, hex, x, y, z, rx = 0, ry = 0, rz = 0) => solid.push(part(geo, hex, x, y, z, rx, ry, rz));
+  // Reichstag with its glass dome
+  add(box(7.4, 2.2, 2.6), '#8f8676', 0, 1.1, -18.6);
+  for (let x = -3.4; x <= 3.4; x += 0.62) { add(cyl(0.11, 0.13, 1.7, 8), '#d8ccb0', x, 1.05, -17.2); if (Math.abs(x) > 1.2) lit(box(0.2, 0.7, 0.05), '#ffc474', x + 0.31, 1.1, -17.29); }
+  add(box(3.0, 0.3, 0.5), '#d8ccb0', 0, 2.05, -17.2); add(cone(1.6, 0.7, 4), '#c9bd9f', 0, 2.55, -17.3, 0, Math.PI / 4);
+  for (const x of [-3.4, 3.4]) { add(box(1.2, 3.0, 2.2), '#8f8676', x, 1.5, -18.6); add(box(1.4, 0.2, 2.4), '#d8ccb0', x, 3.05, -18.6); }
+  lit(new THREE.SphereGeometry(1.45, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#4c8fa3', 0, 2.6, -18.8);
+  for (let i = 0; i < 6; i++) add(new THREE.TorusGeometry(1.47, 0.045, 6, 24, Math.PI), '#1d2a3a', 0, 2.6, -18.8, 0, i * Math.PI / 6);
+  // Victory Column with the golden angel
+  add(cyl(1.0, 1.15, 0.7, 12), '#8f8676', -7.3, 0.35, -18);
+  add(cyl(0.28, 0.36, 5.2, 14), '#c9a988', -7.3, 3.3, -18);
+  for (let y = 1.8; y < 5.6; y += 1.1) lit(cyl(0.38, 0.38, 0.12, 14), '#c9973c', -7.3, y, -18);
+  lit(cyl(0.55, 0.4, 0.25, 12), '#ffd35a', -7.3, 6.0, -18); lit(cone(0.35, 1.0, 10), '#ffd35a', -7.3, 6.65, -18); lit(ball(0.2, 12), '#ffd35a', -7.3, 7.3, -18);
+  for (const s of [-1, 1]) lit(box(0.95, 0.32, 0.08), '#ffd35a', -7.3 + s * 0.52, 7.05, -18.05, 0, 0, s * 0.65);
+  // Gedaechtniskirche, the broken spire
+  add(box(1.9, 3.6, 1.8), '#6f5f57', 7.4, 1.8, -18); add(cone(1.25, 2.0, 8), '#3f4f55', 7.4, 4.6, -18); add(box(0.5, 0.8, 0.5), '#1c1d24', 7.6, 5.3, -17.8, 0, 0, 0.4);
+  lit(cyl(0.45, 0.45, 0.06, 20), '#ffe9b0', 7.4, 2.7, -17.07, Math.PI / 2);
+  // the Wall: painted slabs down both pavements
+  const paint = ['#ff3f8e', '#2fd2e8', '#ffd21f', '#7ddc3f', '#ff7a2a', '#9a6bff'];
+  for (let z = -15.6; z <= 15.6; z += 1.0) for (const x of [-9.35, 9.35]) {
+    if (r() < 0.12) continue;
+    add(box(0.28, 1.0, 0.94), '#b4b7c0', x, 0.5, z); add(cyl(0.2, 0.2, 0.94, 10), '#9a9da8', x, 1.05, z, Math.PI / 2);
+    for (let i = 0; i < 2; i++) add(box(0.04, 0.2 + r() * 0.35, 0.25 + r() * 0.55), paint[(r() * 6) | 0], x - Math.sign(x) * 0.15, 0.25 + r() * 0.55, z + r() * 0.3 - 0.15, r() - 0.5);
+  }
   const city = new THREE.Mesh(mergeGeometries(solid), mat); city.castShadow = city.receiveShadow = true;
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   scene.add(city, new THREE.Mesh(mergeGeometries(glow), glowMat));
@@ -133,14 +162,14 @@ export function createRenderer(canvas) {
   const coneMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `varying float vY; varying vec3 vN, vV; void main(){ vY = uv.y; vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalMatrix*normal; vV = -mv.xyz; gl_Position = projectionMatrix*mv; }`,
-    fragmentShader: `varying float vY; varying vec3 vN, vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.0); gl_FragColor = vec4(vec3(1.0,0.62,0.28)*f*vY*0.42, 1.0); }`,
+    fragmentShader: `varying float vY; varying vec3 vN, vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.0); gl_FragColor = vec4(vec3(1.0,0.62,0.28)*f*vY*0.26, 1.0); }`,
   });
   const cones = new THREE.Group();
   for (const [x, z] of LAMPS) { const m = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.5, 20, 1, true), coneMat); m.position.set(x - Math.sign(x) * 0.6, 1.75, z); cones.add(m); }
   scene.add(cones);
   const orbPos = [], orbCol = [], orbSize = [], tint = new THREE.Color();
   const orb = (x, y, z, hex, size) => { orbPos.push(x, y, z); tint.set(hex); orbCol.push(tint.r, tint.g, tint.b); orbSize.push(size); };
-  for (const [x, z] of LAMPS) orb(x - Math.sign(x) * 0.6, 3.6, z, '#ff9a3c', 2.6);
+  for (const [x, z] of LAMPS) orb(x - Math.sign(x) * 0.6, 3.6, z, '#ff9a3c', 1.5);
   for (const x of [-7.6, 7.6]) { orb(x, 2.6, -1.6, '#ff3522', 1.5); orb(x, 2.6, 1.6, '#2ee6b0', 1.2); }
   let os = 23; const or = () => (os = (os * 16807) % 2147483647) / 2147483647; // own sequence, so the rain stays put
   for (let i = 0; i < 30; i++) orb(or() * 26 - 13, 1 + or() * 6, -17.5 - or() * 3, ['#ff9a3c', '#ffc45e', '#ff4a2a', '#2ecbe6'][(or() * 4) | 0], 0.7 + or() * 1.3);
@@ -183,7 +212,7 @@ export function createRenderer(canvas) {
         vec3 side = normalize(cross(dir, cameraPosition - p));
         float big = fract(aSeed.w*7.31); big *= big;
         float wide = mix(1.0, 0.9 + big*2.2, uFine), longer = mix(1.0, 0.18 + big*0.5, uFine);
-        vA *= mix(1.0, (0.45 + big*1.6) * step(0.4, fract(aSeed.w*3.77)), uFine);
+        vA *= mix(1.0, (0.18 + big*0.6) * step(0.4, fract(aSeed.w*3.77)), uFine);
         gl_Position = projectionMatrix*viewMatrix*vec4(p + side*position.x*wide - dir*position.y*longer, 1.0); }`,
     fragmentShader: `varying float vA; varying vec3 vC; void main(){ gl_FragColor = vec4(vC*vA, 1.0); }`,
   }));
@@ -215,7 +244,9 @@ export function createRenderer(canvas) {
   }
 
   /* ---------- game objects ---------- */
-  const meshes = new Map(), shotMeshes = new Map();
+  const meshes = new Map(), shotMeshes = new Map(), rings = new Map();
+  const ringGeo = new THREE.RingGeometry(0.72, 1, 32).rotateX(-Math.PI / 2), discGeo = new THREE.CircleGeometry(0.72, 32).rotateX(-Math.PI / 2);
+  const ringMats = TEAM.map(t => [new THREE.MeshBasicMaterial({ color: t.main }), new THREE.MeshBasicMaterial({ color: t.main, transparent: true, opacity: 0.28, depthWrite: false })]);
   const velMeshes = new Set();
   const prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4();
   const velU = { uDepth: U(null), uRes: U(new THREE.Vector2(1, 1)), uPrevVP: U(prevVP), uCurVP: U(curVP) };
@@ -239,9 +270,14 @@ export function createRenderer(canvas) {
       seen.add(u.id);
       let m = meshes.get(u.id);
       if (!m) {
-        m = new THREE.Mesh(model(u.type, u.team), unitMat.clone()); m.material.onBeforeCompile = unitMat.onBeforeCompile; m.castShadow = m.receiveShadow = true;
-        if (u.flying) m.scale.setScalar(1.15);
+        m = new THREE.Mesh(model(u.type, u.team), (u.tower ? mat : unitMat).clone()); if (!u.tower) m.material.onBeforeCompile = unitMat.onBeforeCompile; m.castShadow = m.receiveShadow = true;
+        if (!u.tower) m.scale.setScalar(u.flying ? 1.6 : 1.45);
         meshes.set(u.id, m); scene.add(m); track(m, u.team === 0 ? 1 : 0);
+      }
+      if (!u.tower) {
+        let g = rings.get(u.id);
+        if (!g) { g = new THREE.Group().add(new THREE.Mesh(ringGeo, ringMats[u.team][0]), new THREE.Mesh(discGeo, ringMats[u.team][1])); g.scale.setScalar(u.r * 1.25); rings.set(u.id, g); scene.add(g); }
+        g.position.set(u.x, Math.abs(u.z) < RIVER + 0.2 ? 0.19 : 0.03, u.z);
       }
       const bob = u.moving && !u.flying ? Math.abs(Math.sin(t * 9 + u.id)) * (u.type === 'taxi' ? 0.03 : 0.14) : 0;
       const drop = u.spawn > 0 ? u.spawn * 6 : 0;
@@ -249,10 +285,12 @@ export function createRenderer(canvas) {
       m.position.set(u.x + Math.sin(u.face) * lunge, (u.flying ? 2.2 + Math.sin(t * 4 + u.id) * 0.18 : 0) + bob + drop, u.z + Math.cos(u.face) * lunge);
       if (!u.tower) m.rotation.y = u.face;
       m.material.emissive.setScalar(u.hit > 0 ? 0.55 : 0);
+      if (u.king && u.hit <= 0 && level >= 4) m.material.emissive.set('#3b2c14'); // floodlit gate
       if (level >= 8 && u.type === 'taxi' && u.moving && dt > 0)
         for (const sx of [-0.5, 0.5]) emit(u.x - Math.sin(u.face) * 0.8 + Math.cos(u.face) * sx, 0.12, u.z - Math.cos(u.face) * 0.8 - Math.sin(u.face) * sx, 2, 1.6, '#4f6788');
     }
     for (const [id, m] of meshes) if (!seen.has(id)) { scene.remove(m); velMeshes.delete(m); m.material.dispose(); meshes.delete(id); }
+    for (const [id, g] of rings) if (!seen.has(id)) { scene.remove(g); rings.delete(id); }
     const live = new Set(game.shots);
     for (const sh of game.shots) {
       if (sh.kind === 'zap') continue;
@@ -290,7 +328,7 @@ export function createRenderer(canvas) {
   /* ---------- render targets and passes ---------- */
   const hdr = { type: THREE.HalfFloatType };
   const depthTex = new THREE.DepthTexture(1, 1); depthTex.type = THREE.UnsignedIntType;
-  const sceneRT = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthTexture: depthTex });
+  const sceneRT = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthTexture: depthTex, samples: 4 });
   const reflRT = new THREE.WebGLRenderTarget(1, 1, hdr);
   const velRT = new THREE.WebGLRenderTarget(1, 1, hdr);
   const blurRT = new THREE.WebGLRenderTarget(1, 1, hdr);
@@ -326,7 +364,7 @@ export function createRenderer(canvas) {
       vec2 ca = uFilm * q * smoothstep(0.12, 0.5, dot(q,q)) * 0.012;   // colour fringe, corners only
       vec3 c = vec3(texture2D(tex, vUv+ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv-ca).b);
       c += uBloom*(texture2D(b0,vUv).rgb*0.35 + texture2D(b1,vUv).rgb*0.3 + texture2D(b2,vUv).rgb*0.25 + texture2D(b3,vUv).rgb*0.2);
-      float far = uSoft * max(smoothstep(0.81, 0.9, vUv.y), 1.0 - smoothstep(0.0, 0.07, vUv.y));
+      float far = uSoft * max(smoothstep(0.88, 0.96, vUv.y), 1.0 - smoothstep(0.0, 0.07, vUv.y));
       if (far > 0.0) { vec3 s = c; for (int i=0;i<28;i++) { float a = float(i)*2.39996, r = sqrt((float(i)+0.5)/28.0)*0.008*far;
           vec2 o = vUv + vec2(cos(a)*uRes.y/uRes.x, sin(a))*r;
           s += texture2D(tex, o).rgb + uBloom*texture2D(b0, o).rgb*0.35; } c = s/29.0; }
@@ -342,14 +380,14 @@ export function createRenderer(canvas) {
       graded = (graded - 0.45)*1.14 + 0.45;
       vec3 keepRed = clamp(mix(vec3(l), g, 1.15), 0.0, 1.0);
       // less blue wash, deeper blacks, wider amber
-      vec3 warm = mix(vec3(l), graded, 0.55) * mix(vec3(0.9, 1.0, 1.04), vec3(1.14, 0.98, 0.76), smoothstep(0.2, 0.7, l));
+      vec3 warm = mix(vec3(l), graded, 0.8) * mix(vec3(0.9, 1.0, 1.04), vec3(1.14, 0.98, 0.76), smoothstep(0.2, 0.7, l));
       warm = max(warm - 0.035, 0.0) * 1.04;
       graded = mix(graded, warm, uNeutral);
       c = mix(graded, keepRed, red*0.9);
       float violet = smoothstep(0.3, 0.6, (raw.b - raw.g) / max(raw.b, 1e-4)) * smoothstep(0.02, 0.15, raw.r - raw.g*0.7) * smoothstep(0.08, 0.3, raw.b);
       c = mix(c, keepRed, violet*0.8*uNeutral);   // rivals stay readable
       c *= 1.0 - smoothstep(0.18, 0.62, dot(q*vec2(1.0,0.9),q*vec2(1.0,0.9)))*0.55;
-      c += (h21(gl_FragCoord.xy + fract(uFrame*0.137)*431.0) - 0.5) * 0.045;
+      c += (h21(gl_FragCoord.xy + fract(uFrame*0.137)*431.0) - 0.5) * 0.022;
       gl_FragColor = vec4(c, 1.0); }`, { tex: U(null), b0: U(bloom[0].texture), b1: U(bloom[1].texture), b2: U(bloom[2].texture), b3: U(bloom[3].texture), uVel: U(velRT.texture), uBloom: U(0), uFilm: U(0), uNeutral: U(0), uSoft: U(0), uFrame: U(0), uRes: velU.uRes });
 
   /* ---------- camera ---------- */
@@ -462,10 +500,10 @@ export function createRenderer(canvas) {
     }
     if (level >= 6) {
       let src = tex, sw = W, sh = H;
-      bloom.forEach((b, i) => { down.uniforms.tex.value = src; down.uniforms.px.value.set(1 / sw, 1 / sh); down.uniforms.thresh.value = i ? 0 : 0.8; draw(down, b); src = b.texture; sw = b.width; sh = b.height; });
+      bloom.forEach((b, i) => { down.uniforms.tex.value = src; down.uniforms.px.value.set(1 / sw, 1 / sh); down.uniforms.thresh.value = i ? 0 : 1.0; draw(down, b); src = b.texture; sw = b.width; sh = b.height; });
     }
     final.uniforms.tex.value = tex;
-    final.uniforms.uBloom.value = level >= 6 ? 0.8 : 0;
+    final.uniforms.uBloom.value = level >= 6 ? 0.45 : 0;
     final.uniforms.uFilm.value = level >= 9 ? 1 : 0;
     final.uniforms.uFrame.value = frameNo;
     draw(final, null);
@@ -479,6 +517,23 @@ export function createRenderer(canvas) {
     setShutter(x) { blur.uniforms.uShutter.value = x; },
     pick(px, py, w, h) { ray.setFromCamera({ x: px / w * 2 - 1, y: -(py / h) * 2 + 1 }, camera); return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, z: hit.z } : null; },
     project(x, y, z, w, h) { v.set(x, y, z).project(camera); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; },
-    reset() { first = true; parts.length = 0; look.set(0, 0, 0.6); lookV.set(0, 0, 0); shake = 0; for (const m of meshes.values()) { scene.remove(m); velMeshes.delete(m); } meshes.clear(); },
+    reset() { first = true; parts.length = 0; look.set(0, 0, 0.6); lookV.set(0, 0, 0); shake = 0; for (const m of meshes.values()) { scene.remove(m); velMeshes.delete(m); } meshes.clear(); for (const g of rings.values()) scene.remove(g); rings.clear(); },
   };
+}
+
+export function portraits(types) {
+  const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  gl.setSize(160, 160, false);
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.set(2, 4, 3); scene.add(sun, new THREE.HemisphereLight(0xdfe8ff, 0x55443a, 1.8));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 50), out = {};
+  for (const type of types) {
+    const geo = model(type, 0); geo.computeBoundingSphere();
+    const { center, radius } = geo.boundingSphere, mesh = new THREE.Mesh(geo, mat);
+    cam.position.set(0.55, 0.45, 1).normalize().multiplyScalar(radius * 4.3).add(center); cam.lookAt(center);
+    scene.add(mesh); gl.render(scene, cam); out[type] = gl.domElement.toDataURL(); scene.remove(mesh);
+  }
+  gl.dispose(); gl.forceContextLoss();
+  return out;
 }

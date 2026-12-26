@@ -1,6 +1,7 @@
-# Puddle Kings
+# Clash Berlin
 
-A phone lane-battle card game on a rainy night street. Original name, units and art.
+A phone lane-battle card game on a rainy Berlin night. Original units and art, synthesized sound.
+"Clash" is a Supercell brand: rename before any store release.
 You (red) against a computer rival (violet). 3 minutes, then sudden-death overtime.
 
 ## Run

@@ -1,5 +1,5 @@
-<title>Puddle Kings</title>
-<meta name="claude:search" content="A phone game: a lane battle card game on a rainy night street, where you place troops to knock down the rival towers before the computer knocks down yours. A button switches between ten graphics levels and shows the frame rate. Similar in genre to tower-battle strategy games.">
+<title>Clash Berlin</title>
+<meta name="claude:search" content="A phone game: a lane battle card game on a rainy Berlin night with the TV tower, Brandenburg Gate and Wall, where you place troops to knock down the rival towers before the computer knocks down yours. A button switches between ten graphics levels and shows the frame rate. Similar in genre to tower-battle strategy games.">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; background: #070a14; color: #fff; font: 600 14px system-ui, sans-serif; overflow: hidden; touch-action: none; }
@@ -17,17 +17,24 @@
   #time { display: block; font-size: 12px; }
   #double { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 22px; font-weight: 900; text-shadow: 0 2px 8px #000; pointer-events: none; }
   #bar { padding: 6px 8px max(8px, env(safe-area-inset-bottom)); background: #10152a; }
-  #cards { display: grid; grid-template-columns: 34px repeat(4, 1fr); gap: 6px; align-items: end; }
+  #cards { display: grid; grid-template-columns: 36px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: end; }
   #nextBox { text-align: center; font-size: 9px; opacity: .8; } #next { display: block; font-size: 22px; }
-  .card { position: relative; height: 76px; border-radius: 10px; background: linear-gradient(#2b3560, #1a2142); overflow: hidden; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .card b { font-size: 28px; line-height: 1.1; } .card span { font-size: 10px; white-space: nowrap; }
-  .card i { position: absolute; left: 4px; top: 3px; font-style: normal; background: #ffb23e; color: #1a1205; border-radius: 50%; width: 18px; height: 18px; font-size: 12px; font-weight: 800; }
+  .card { position: relative; height: 90px; border-radius: 10px; background: linear-gradient(#2b3560, #1a2142); overflow: hidden; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .card b { height: 66px; display: grid; place-items: center; } .card img { width: 68px; height: 68px; pointer-events: none; } .card em { font-style: normal; font-size: 38px; }
+  #next img { width: 34px; height: 34px; } #next em { font-style: normal; } .card span { font-size: 10px; white-space: nowrap; }
+  .card i { position: absolute; z-index: 1; left: 3px; top: 3px; font-style: normal; background: #b02be0; border: 2px solid #ffc4fa; color: #fff; border-radius: 50%; width: 24px; height: 24px; line-height: 20px; text-align: center; font-size: 14px; font-weight: 900; }
   .card u { position: absolute; left: 0; right: 0; top: 0; background: rgba(0,0,0,.55); }
   .card.on { outline: 3px solid #fff; transform: translateY(-4px); }
   .card.poor b, .card.poor span { opacity: .55; }
-  #energy { position: relative; height: 16px; background: #060915; border-radius: 8px; margin-top: 7px; overflow: hidden; }
-  #fill { height: 100%; background: linear-gradient(90deg, #ff9d2e, #ffd34d); }
-  #volts { position: absolute; left: 8px; top: 0; font-size: 12px; font-weight: 900; text-shadow: 0 1px 2px #000; }
+  #mana { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  #drop { flex: none; width: 34px; height: 34px; border-radius: 50% 50% 50% 4px; rotate: -45deg; translate: 0 2px; background: linear-gradient(135deg, #ff7bf0, #a321d6); display: grid; place-items: center; box-shadow: 0 0 10px #c43bf099; }
+  #volts { rotate: 45deg; font-size: 20px; font-weight: 900; text-shadow: 0 1px 3px #000; }
+  #energy { position: relative; flex: 1; height: 26px; background: #060915; border: 2px solid #6b3a8f; border-radius: 9px; overflow: hidden; }
+  #fill { height: 100%; background: linear-gradient(#ff8cf2, #b02be0 55%, #8219b8); }
+  #ticks { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), #060915 calc(10% - 2px) 10%); }
+  #energy span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 900; letter-spacing: 3px; text-shadow: 0 1px 3px #000; }
+  #energy.full { border-color: #fff; box-shadow: 0 0 12px #e65cff; }
+  #tip { text-align: center; font-size: 12px; margin-bottom: 8px; color: #ffe6ff; }
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(6,9,20,.72); text-align: center; padding: 24px; z-index: 2; }
   .screen[hidden], [hidden] { display: none; }
   .screen h1 { font-size: 38px; line-height: 1; }
@@ -42,16 +49,17 @@
       <div class="chip" id="score1"><span id="you">0</span> ♛ <span id="rival">0</span><span id="time">3:00</span></div>
       <div><button id="mute">Sound on</button></div>
     </div>
-    <div id="double" hidden>DOUBLE VOLTS</div>
+    <div id="double" hidden>DOUBLE MANA</div>
     <div class="screen" id="start">
-      <h1>PUDDLE<br>KINGS</h1>
-      <p>Break the violet towers before they break yours. Tap a card, then tap your half of the street.</p>
+      <h1>CLASH<br>BERLIN</h1>
+      <p>Take the violet TV towers and Brandenburg Gate before they take yours. Tap a card, then tap your side of the Spree.</p>
       <button class="big" id="play">Play</button>
     </div>
     <div class="screen" id="end" hidden><h1 id="verdict"></h1><p id="score"></p><button class="big" id="again">Play again</button></div>
   </div>
   <div id="bar">
+    <div id="tip" hidden></div>
     <div id="cards"><div id="nextBox">next<span id="next"></span></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div></div>
-    <div id="energy"><div id="fill"></div><span id="volts"></span></div>
+    <div id="mana"><div id="drop"><span id="volts"></span></div><div id="energy"><div id="fill"></div><div id="ticks"></div><span>MANA</span></div></div>
   </div>
 </div>
