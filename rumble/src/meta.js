@@ -7,9 +7,9 @@ export const MAX = 9;
 export const NEED = [2, 4, 8, 16, 30, 50, 80, 120];                 // copies for the next level
 export const PRICE = [50, 120, 250, 500, 900, 1500, 2400, 3600];    // coins for the next level
 export const CHESTS = {
-  wood:   { name: 'Kiez Chest',   icon: '📦', wait: 60,   coins: [40, 80],   gems: [0, 2],   stacks: 2, copies: [2, 4],  odds: { common: 75, rare: 20, epic: 5 },  buy: 20 },
-  silver: { name: 'Spree Chest',  icon: '🧰', wait: 900,  coins: [120, 220], gems: [2, 5],   stacks: 3, copies: [3, 7],  odds: { common: 60, rare: 28, epic: 12 }, buy: 60 },
-  gold:   { name: 'Golden Bear',  icon: '👑', wait: 3600, coins: [350, 600], gems: [6, 12],  stacks: 4, copies: [5, 12], odds: { common: 45, rare: 33, epic: 22 }, buy: 150 },
+  wood:   { name: 'Kiez Chest',   icon: '📦', coins: [40, 80],   gems: [0, 2],   stacks: 2, copies: [2, 4],  odds: { common: 75, rare: 20, epic: 5 },  buy: 20 },
+  silver: { name: 'Spree Chest',  icon: '🧰', coins: [120, 220], gems: [2, 5],   stacks: 3, copies: [3, 7],  odds: { common: 60, rare: 28, epic: 12 }, buy: 60 },
+  gold:   { name: 'Golden Bear',  icon: '👑', coins: [350, 600], gems: [6, 12],  stacks: 4, copies: [5, 12], odds: { common: 45, rare: 33, epic: 22 }, buy: 150 },
 };
 export const DISTRICTS = [[0, 'Wedding'], [150, 'Neukölln'], [350, 'Friedrichshain'], [600, 'Kreuzberg'], [900, 'Prenzlauer Berg'], [1300, 'Mitte']];
 export const DAILY = [{ coins: 100 }, { gems: 10 }, { coins: 200 }, { chest: 'wood' }, { gems: 20 }, { coins: 400 }, { chest: 'gold' }];
@@ -28,7 +28,7 @@ export function fresh() {
   const cards = {};
   for (const id of [...DECK, 'doner', 'punk', 'boar', 'fox']) cards[id] = { lvl: 1, copies: 0 };
   return { v: 1, coins: 200, gems: 30, trophies: 0, best: 0, xp: 0, wins: 0, games: 0, streak: 0, cards, deck: DECK.slice(),
-    chests: [{ type: 'silver', ready: 0 }], daily: { day: '', n: 0 }, quests: { day: '', list: [] } };
+    chests: [{ type: 'silver' }], daily: { day: '', n: 0 }, quests: { day: '', list: [] } };
 }
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayBefore = key => { const [y, m, d] = key.split('-').map(Number); return dayKey(new Date(y, m - 1, d - 1)); };
@@ -50,7 +50,7 @@ export function claimQuest(s, i) {
 }
 
 export const dailyReady = (s, today) => s.daily.day !== today;
-export function claimDaily(s, today, now, rand = Math.random) {
+export function claimDaily(s, today, rand = Math.random) {
   if (!dailyReady(s, today)) return null;
   s.daily.n = s.daily.day === dayBefore(today) ? s.daily.n + 1 : 0;   // a missed day restarts the week
   s.daily.day = today;
@@ -78,13 +78,10 @@ function open(s, type, rand) {
   s.coins += loot.coins; s.gems += loot.gems;
   return loot;
 }
-export const skipCost = (chest, now) => Math.ceil(Math.max(0, chest.ready - now) / 60000);   // 1 diamond per minute
-export function openChest(s, i, now, rand = Math.random) {
+export function openChest(s, i, rand = Math.random) {
   const chest = s.chests[i];
   if (!chest) return null;
-  const cost = skipCost(chest, now);
-  if (cost > s.gems) return null;
-  s.gems -= cost; s.chests.splice(i, 1); progress(s, 'open');
+  s.chests.splice(i, 1); progress(s, 'open');
   return open(s, chest.type, rand);
 }
 export function buyChest(s, type, rand = Math.random) {
@@ -128,7 +125,7 @@ export function rival(s, rand = Math.random) {
 }
 
 // called once when a match ends
-export function finishMatch(s, { winner, crowns, played }, now, rand = Math.random) {
+export function finishMatch(s, { winner, crowns, played }, rand = Math.random) {
   const won = winner === 0, lost = winner === 1, before = district(s.trophies);
   s.games++; if (won) s.wins++;
   s.streak = won ? s.streak + 1 : 0;
@@ -136,7 +133,7 @@ export function finishMatch(s, { winner, crowns, played }, now, rand = Math.rand
   s.trophies += r.trophies; s.best = Math.max(s.best, s.trophies); s.coins += r.coins; s.xp += r.xp;
   if (won && s.chests.length < 4) {
     const roll = rand(), type = roll < 0.1 ? 'gold' : roll < 0.4 ? 'silver' : 'wood';
-    s.chests.push({ type, ready: now + CHESTS[type].wait * 1000 }); r.chest = type;
+    s.chests.push({ type }); r.chest = type;
   }
   if (district(s.trophies) !== before && won) r.district = district(s.trophies);
   progress(s, 'play'); if (won) progress(s, 'win'); progress(s, 'crown', crowns); progress(s, 'deploy', played);

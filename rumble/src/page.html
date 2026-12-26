@@ -11,7 +11,8 @@
   button { font: inherit; color: inherit; border: 0; cursor: pointer; pointer-events: auto; }
   #level { background: #ffb23e; color: #1a1205; border-radius: 10px; padding: 6px 10px; font-weight: 800; }
   #levelName, #fps { display: block; font-size: 10px; opacity: .75; margin-top: 2px; }
-  #mute { font-size: 10px; background: rgba(8,12,24,.72); border-radius: 8px; padding: 4px 8px; margin-top: 4px; }
+  .corner { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  #mute, #quit { font-size: 10px; background: rgba(8,12,24,.72); border-radius: 8px; padding: 4px 8px; margin-top: 4px; } #quit { font-size: 12px; padding: 7px 10px; margin: 0; }
   #score1 { text-align: center; font-size: 18px; }
   #you { color: #ff6a5e; } #rival { color: #a99cff; }
   #time { display: block; font-size: 12px; }
@@ -88,9 +89,10 @@
     <div id="top">
       <div><button id="level"></button><span id="levelName"></span><span id="fps"></span></div>
       <div class="chip" id="score1"><span id="you">0</span> ♛ <span id="rival">0</span><span id="time">3:00</span></div>
-      <div><button id="mute">Sound on</button></div>
+      <div class="corner"><button id="mute">Sound on</button><button id="quit">✕ Leave</button></div>
     </div>
     <div id="double" hidden>DOUBLE MANA</div>
+    <div class="screen" id="leave" hidden><h1>Leave the fight?</h1><p>It counts as a loss.</p><button class="big" id="leaveYes">Leave</button><button class="alt" id="leaveNo">Keep playing</button></div>
     <div class="screen" id="end" hidden><h1 id="verdict"></h1><p id="score"></p><div id="rewards"></div><button class="big" id="again">Continue</button></div>
   </div>
   <div id="bar">

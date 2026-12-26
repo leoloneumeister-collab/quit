@@ -17,8 +17,6 @@ export function createMenu({ sound, onBattle }) {
     return M.fresh();
   }
   const save = () => { try { localStorage.setItem('clashberlin', JSON.stringify(state)); } catch { /* private mode */ } };
-  const time = ms => { const s = Math.ceil(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m` : s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`; };
-
   function card(id, extra = '') {
     const c = CARDS[id], own = state.cards[id];
     const need = own && own.lvl < M.MAX ? M.NEED[own.lvl - 1] : 0;
@@ -47,13 +45,11 @@ export function createMenu({ sound, onBattle }) {
         <div class="grid four">${ids.map(id => card(id, state.deck.includes(id) ? 'inDeck' : '')).join('')}</div>`;
     },
     chests() {
-      const now = Date.now();
       const slots = [0, 1, 2, 3].map(i => {
         const c = state.chests[i];
         if (!c) return '<div class="slot empty">Win a match to fill this slot</div>';
-        const info = M.CHESTS[c.type], cost = M.skipCost(c, now);
-        return `<button class="slot" data-open="${i}" ${cost > state.gems ? 'disabled' : ''}><b>${info.icon}</b><span>${info.name}</span>
-          <small data-ready="${c.ready}">${cost ? `${time(c.ready - now)} · open now 💎${cost}` : 'OPEN'}</small></button>`;
+        const info = M.CHESTS[c.type];
+        return `<button class="slot" data-open="${i}"><b>${info.icon}</b><span>${info.name}</span><small>OPEN</small></button>`;
       }).join('');
       return `<h2>Your chests</h2><div class="grid two">${slots}</div><h2>Shop <small>diamonds are only earned by playing</small></h2>
         <div class="grid three">${Object.entries(M.CHESTS).map(([k, c]) => `<button class="slot" data-buy="${k}" ${state.gems < c.buy ? 'disabled' : ''}><b>${c.icon}</b><span>${c.name}</span><small>💎 ${c.buy}</small></button>`).join('')}</div>`;
@@ -73,7 +69,7 @@ export function createMenu({ sound, onBattle }) {
   function render() {
     M.refreshQuests(state, M.dayKey());
     const badge = { daily: M.dailyReady(state, M.dayKey()) || state.quests.list.some(q => !q.claimed && q.n >= M.questInfo(q.id).goal),
-      chests: state.chests.some(c => c.ready <= Date.now()), cards: Object.keys(state.cards).some(id => M.canUpgrade(state, id)) };
+      chests: state.chests.length > 0, cards: Object.keys(state.cards).some(id => M.canUpgrade(state, id)) };
     document.getElementById('wallet').innerHTML = `<span>⭐ ${M.playerLevel(state)}</span><span>🏆 ${state.trophies}</span><span>🪙 ${state.coins}</span><span>💎 ${state.gems}</span>`;
     body.innerHTML = VIEWS[tab]();
     for (const b of root.querySelectorAll('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === tab); b.classList.toggle('dot', !!badge[b.dataset.tab]); }
@@ -111,20 +107,16 @@ export function createMenu({ sound, onBattle }) {
     else if ('close' in d) close();
     else if (d.up && M.upgrade(state, d.up)) { sound.play('win'); save(); detail(d.up); }
     else if (d.deck) { M.toggleDeck(state, d.deck); close(); }
-    else if (d.open !== undefined) { const l = M.openChest(state, Number(d.open), Date.now()); if (l) { save(); showLoot(l); } }
+    else if (d.open !== undefined) { const l = M.openChest(state, Number(d.open)); if (l) { save(); showLoot(l); } }
     else if (d.buy) { const l = M.buyChest(state, d.buy); if (l) { save(); showLoot(l); } }
-    else if (b.id === 'claim') { const r = M.claimDaily(state, M.dayKey(), Date.now()); if (r) { save(); if (r.loot) showLoot(r.loot, 'Daily chest'); else { sound.play('win'); render(); } } }
+    else if (b.id === 'claim') { const r = M.claimDaily(state, M.dayKey()); if (r) { save(); if (r.loot) showLoot(r.loot, 'Daily chest'); else { sound.play('win'); render(); } } }
     else if (d.quest !== undefined && M.claimQuest(state, Number(d.quest))) { sound.play('win'); render(); }
   });
-  setInterval(() => { // chest countdowns
-    if (!root.hidden && tab === 'chests' && modal.hidden) render();
-  }, 1000);
-
   return {
     show() { root.hidden = false; render(); },
     hide() { root.hidden = true; modal.hidden = true; },
     get open() { return !root.hidden; },
     match(seed) { const r = M.rival(state); return { decks: [state.deck.slice(), r.deck], levels: [M.levelsOf(state), r.levels] }; },
-    finish(result) { const r = M.finishMatch(state, result, Date.now()); save(); return r; },
+    finish(result) { const r = M.finishMatch(state, result); save(); return r; },
   };
 }

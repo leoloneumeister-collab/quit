@@ -99,10 +99,18 @@ function drawHud() {
 
 const menu = createMenu({ sound, onBattle: battle });
 function battle() {
-  R.reset(); game = createGame(Date.now() % 100000, menu.match()); selected = -1; shown = ''; acc = 0;
+  R.reset(); game = createGame(Date.now() % 100000, menu.match()); selected = -1; shown = ''; acc = 0; dragging = false; ghost = null;
   menu.hide(); $('end').hidden = true; running = true; resize();
 }
 $('again').onclick = () => { $('end').hidden = true; running = false; menu.show(); };
+$('quit').onclick = () => { if (game.over) return; running = false; $('leave').hidden = false; };
+$('leaveNo').onclick = () => { $('leave').hidden = true; running = true; };
+$('leaveYes').onclick = () => {
+  $('leave').hidden = true;
+  game.over = { winner: 1 };   // giving up counts as a loss
+  menu.finish({ winner: 1, crowns: game.crowns[0], played: game.played });
+  menu.show();
+};
 if (!shot) menu.show();
 
 function tick() {
