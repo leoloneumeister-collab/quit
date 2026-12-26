@@ -1,7 +1,7 @@
 // The screens between matches.
 import { CARDS } from './sim.js';
 import { TIPS } from './roster.js';
-import { ABILITY } from './abilities.js';
+import { ABILITY, POWER } from './abilities.js';
 import { portrait, preview } from './preview.js';
 import * as M from './meta.js';
 import { openShow } from './chest.js';
@@ -94,7 +94,7 @@ export function createMenu({ sound, onBattle, onDuel }) {
   const close = () => { still(); modal.hidden = true; render(); };
 
   function detail(id) {
-    const c = CARDS[id], own = state.cards[id], lvl = own?.lvl || 1, k = 1 + 0.08 * (lvl - 1), up = own && lvl < M.MAX;
+    const c = CARDS[id], own = state.cards[id], lvl = own?.lvl || 1, k = (1 + 0.08 * (lvl - 1)) * (POWER[id] || 1), up = own && lvl < M.MAX;
     const stats = c.spell ? [['Damage', Math.round(c.dmg * k)], ['Radius', c.area]]
       : [['Health', Math.round(c.hp * k)], ['Damage', Math.round(c.dmg * k)], ['Per second', Math.round(c.dmg * k / c.rate)], ['Range', c.range < 1 ? 'melee' : c.range], ['Speed', c.speed >= 2.5 ? 'fast' : c.speed >= 1.5 ? 'medium' : 'slow'], ['Count', c.count]];
     popup(`<div class="art ${M.rarity(id)}">${c.spell ? icon(id) : '<canvas id="view" width="420" height="420"></canvas>'}</div><h2>${c.name}</h2><p class="power">★ ${tip(id)}</p><p>${kind(id)} · ${M.rarity(id)} · ${c.cost} mana${own ? ` · Level ${lvl}` : ''}</p>
