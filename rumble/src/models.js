@@ -21,11 +21,11 @@ export function limb(kind, x, y, z, parts) {
   return parts;
 }
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const rbox = (w, h, d, r = 0.08) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2));
-const cyl = (a, b, h, s = 20) => new THREE.CylinderGeometry(a, b, h, s);
-const ball = (r, s = 20) => new THREE.SphereGeometry(r, s, Math.max(8, s - 6));
+const rbox = (w, h, d, r = 0.08) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2, h / 2, d / 2));
+const cyl = (a, b, h, s = 24) => new THREE.CylinderGeometry(a, b, h, s);
+const ball = (r, s = 24) => new THREE.SphereGeometry(r, s, Math.max(8, s - 6));
 const cone = (r, h, s = 20) => new THREE.ConeGeometry(r, h, s);
-const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 16);
+const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 20);
 const ring = (r, t) => new THREE.TorusGeometry(r, t, 8, 24);
 
 export const TEAM = [
@@ -34,7 +34,7 @@ export const TEAM = [
 ];
 const SKIN = '#f2c49c', INK = '#161722', METAL = '#aab2c4', STEEL = '#5b6274', GLOW = '#fff2b0', GOLD = '#ffc93c', WOOD = '#8a5a3b', WHITE = '#f4f6ff';
 
-const eyes = (y, z, gap = 0.12, r = 0.06) => [-gap, gap].flatMap(x => [part(ball(r, 12), WHITE, x, y, z), part(ball(r * 0.55, 8), INK, x, y, z + r * 0.75)]);
+const eyes = (y, z, gap = 0.12, r = 0.06) => [-gap, gap].flatMap(x => [part(ball(r, 12), WHITE, x, y, z), part(ball(r * 0.55, 10), INK, x, y, z + r * 0.75), part(ball(r * 0.18, 6), '#ffffff', x + r * 0.2, y + r * 0.22, z + r * 1.22)]);
 const boots = (hex, h = 0.3, gap = 0.14, w = 0.15) => [-gap, gap].flatMap(x => limb(x < 0 ? 1 : 2, x, h, 0, [part(cap(w * 0.5, h * 0.6), hex, x, h * 0.55, 0), part(rbox(w * 1.2, 0.13, w * 1.7), INK, x, 0.07, 0.05)]));
 // a cone made of wedges in two colours, for umbrellas
 const canopy = (r, h, a, b, x, y, z) => Array.from({ length: 8 }, (_, i) => part(new THREE.ConeGeometry(r, h, 4, 1, true, i * Math.PI / 4, Math.PI / 4), i % 2 ? b : a, x, y, z));
@@ -252,10 +252,23 @@ const BUILD = {
   tower, king,
 };
 
+// baked shading: darker underneath and towards the feet, so shapes read as solid
+function shade(g) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox, p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, h = max.y - min.y || 1;
+  for (let i = 0; i < p.count; i++) {
+    const up = (p.getY(i) - min.y) / h, k = (0.7 + 0.36 * Math.min(1, up * 1.35)) * (0.86 + 0.14 * Math.min(1, n.getY(i) + 1));
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+  }
+  return g;
+}
 const cache = new Map();
 export function model(type, team) {
   const k = type + team;
-  if (!cache.has(k)) cache.set(k, mergeGeometries(BUILD[type] ? BUILD[type](TEAM[team], team) : RIGS[ROSTER[type].look.rig](ROSTER[type].look, TEAM[team])));
+  if (!cache.has(k)) {
+    const g = mergeGeometries(BUILD[type] ? BUILD[type](TEAM[team], team) : RIGS[ROSTER[type].look.rig](ROSTER[type].look, TEAM[team]));
+    cache.set(k, type === 'tower' || type === 'king' ? g : shade(g));
+  }
   return cache.get(k);
 }
 export { part, box, cyl, ball, cone, mergeGeometries };

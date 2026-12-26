@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rigged, outline, pose, styleOf, animUniforms } from './anim.js';
 import { model, part, box, cyl, cone, ball, mergeGeometries, TEAM } from './models.js';
 import { BRIDGE_X, RIVER } from './sim.js';
 
@@ -58,23 +59,7 @@ export function createRenderer(canvas) {
 
   const lift = U(0), markLift = U(0);
   const unitMat = mat.clone();
-  // limbs move in the vertex shader: each vertex knows its joint and which kind of limb it belongs to
-  const LIMB = `attribute vec4 aAnim; uniform float uPhase, uWalk, uAtk;
-    mat2 turn(float a){ return mat2(cos(a), sin(a), -sin(a), cos(a)); }
-    float swing(){ float k = aAnim.w, s = sin(uPhase);
-      if (k < 0.5) return 0.0; if (k < 1.5) return s*0.75*uWalk; if (k < 2.5) return -s*0.75*uWalk;
-      if (k < 3.5) return -s*0.6*uWalk - uAtk*0.7; if (k < 4.5) return s*0.6*uWalk - uAtk*1.7;
-      if (k < 5.5) return uPhase*1.3; if (k < 6.5) return sin(uPhase)*0.7; if (k < 7.5) return -sin(uPhase)*0.7;
-      return uPhase*3.0; }\n`;
-  const rigged = anim => sh => {
-    Object.assign(sh.uniforms, anim, { uLift: lift });
-    sh.vertexShader = LIMB + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        { float a = swing(); if (aAnim.w > 8.5 || (aAnim.w > 5.5 && aAnim.w < 7.5)) objectNormal.xy = turn(a)*objectNormal.xy; else if (aAnim.w > 0.5) objectNormal.yz = turn(a)*objectNormal.yz; }`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { float a = swing(); if (aAnim.w > 8.5 || (aAnim.w > 5.5 && aAnim.w < 7.5)) transformed.xy = turn(a)*(transformed.xy - aAnim.xy) + aAnim.xy; else if (aAnim.w > 0.5) transformed.yz = turn(a)*(transformed.yz - aAnim.yz) + aAnim.yz; }`);
-    sh.fragmentShader = 'uniform float uLift;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * uLift + uLift * 1.4 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * (vColor.rgb + 0.15);');
-  };
+
 
   /* ---------- ground with puddles, ripples and a planar reflection ---------- */
   const groundU = { uTex: U(groundTexture()), uUseTex: U(1), uWet: U(1), uRain: U(1), uTime: U(0), uStreak: U(0), uRefl: U(null), uReflM: U(new THREE.Matrix4()) };
@@ -274,7 +259,9 @@ export function createRenderer(canvas) {
   const meshes = new Map(), shotMeshes = new Map(), rings = new Map();
   const ringGeo = new THREE.RingGeometry(0.72, 1, 32).rotateX(-Math.PI / 2), discGeo = new THREE.CircleGeometry(0.72, 32).rotateX(-Math.PI / 2);
   const ringMats = TEAM.map(t => [new THREE.MeshBasicMaterial({ color: t.main }), new THREE.MeshBasicMaterial({ color: t.main, transparent: true, opacity: 0.28, depthWrite: false })]);
-  const velMeshes = new Set();
+  const velMeshes = new Set(), fallen = [];
+  const drop3d = m => { scene.remove(m); m.material.dispose(); m.children[0]?.material.dispose(); };
+  const bump = x => (x > 0 && x < 1 ? Math.sin(x * Math.PI) : 0);
   const prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4();
   const velU = { uDepth: U(null), uRes: U(new THREE.Vector2(1, 1)), uPrevVP: U(prevVP), uCurVP: U(curVP) };
   const velMat = new THREE.ShaderMaterial({
@@ -297,7 +284,7 @@ export function createRenderer(canvas) {
       seen.add(u.id);
       let m = meshes.get(u.id);
       if (!m) {
-        m = new THREE.Mesh(model(u.type, u.team), (u.tower ? mat : unitMat).clone()); if (!u.tower) { m.userData.anim = { uPhase: { value: u.id }, uWalk: { value: 0 }, uAtk: { value: 0 } }; m.material.onBeforeCompile = rigged(m.userData.anim); } m.castShadow = m.receiveShadow = true;
+        m = new THREE.Mesh(model(u.type, u.team), (u.tower ? mat : unitMat).clone()); if (!u.tower) { m.userData.anim = animUniforms(u.id); m.userData.style = styleOf(u.type); rigged(m.material, m.userData.anim, lift); m.add(outline(m.geometry, m.userData.anim)); } m.castShadow = m.receiveShadow = true;
         if (u.king) m.scale.setScalar(1.18);
         m.rotation.order = 'YXZ';
         meshes.set(u.id, m); scene.add(m); track(m, u.team === 0 ? 1 : 0);
@@ -307,28 +294,42 @@ export function createRenderer(canvas) {
         if (!g) { g = new THREE.Group().add(new THREE.Mesh(ringGeo, ringMats[u.team][0]), new THREE.Mesh(discGeo, ringMats[u.team][1])); g.scale.setScalar(u.r * 1.25); rings.set(u.id, g); scene.add(g); }
         g.position.set(u.x, Math.abs(u.z) < RIVER + 0.2 ? 0.19 : 0.03, u.z);
       }
-      const bob = u.moving && !u.flying ? Math.abs(Math.sin(t * 9 + u.id)) * (u.type === 'taxi' ? 0.03 : 0.14) : 0;
       const drop = u.spawn > 0 ? u.spawn * 6 : 0;
-      const lunge = u.attack !== undefined && t - u.attack < 0.18 && !u.tower ? Math.sin((t - u.attack) / 0.18 * Math.PI) * 0.25 : 0;
-      m.position.set(u.x + Math.sin(u.face) * lunge, (u.flying ? 2.2 + Math.sin(t * 4 + u.id) * 0.18 : 0) + bob + drop, u.z + Math.cos(u.face) * lunge);
-      if (!u.tower) {
-        m.rotation.y = u.face;
-        const a = m.userData.anim, since = u.attack === undefined ? 1 : t - u.attack;
-        a.uPhase.value += dt * (u.flying ? 17 : u.moving ? 4.5 + u.speed * 2.6 : 0);
-        a.uWalk.value += ((u.moving ? 1 : 0) - a.uWalk.value) * Math.min(1, dt * 14);
-        a.uAtk.value = since < 0.35 ? Math.sin(since / 0.35 * Math.PI) : 0;
-        m.rotation.z = u.moving && !u.flying ? Math.sin(a.uPhase.value) * 0.07 : 0;   // waddle
-        m.rotation.x = a.uAtk.value * 0.18 + (u.flying ? 0.12 : 0);
-        const breathe = u.moving ? 1 : 1 + Math.sin(t * 3 + u.id) * 0.025, size = u.flying ? 1.6 : 1.45;
-        const pop = u.spawn > 0 ? 1 + Math.sin((0.6 - u.spawn) / 0.6 * Math.PI) * 0.35 : 1;
-        m.scale.set(size * pop, size * breathe * pop, size * pop);
+      if (u.tower) m.position.set(u.x, drop, u.z);
+      else {
+        const since = u.attack === undefined ? 9 : t - u.attack, style = m.userData.style;
+        const p = pose(m.userData.anim, { style, moving: u.moving, speed: u.speed, since, id: u.id }, t, dt);
+        const size = u.flying ? 1.6 : 1.45, pop = u.spawn > 0 ? 1 + bump((0.6 - u.spawn) / 0.6) * 0.35 : 1;
+        m.position.set(u.x + Math.sin(u.face) * p.forward, (u.flying ? 2.2 : 0) + p.y + drop, u.z + Math.cos(u.face) * p.forward);
+        m.rotation.set(p.pitch, u.face + p.yaw, p.roll);
+        m.scale.set(size * pop * p.sx, size * pop * p.sy, size * pop * p.sx);
+        // dust on landing, on a ground slam and behind chargers
+        if (dt > 0 && level >= 4) {
+          if (m.userData.airborne && !(u.spawn > 0) && !u.flying) { emit(u.x, 0.15, u.z, 14, 2.4, '#8d86a0', 2); ringFx(u.x, u.z, 0x6a6488, 0.35, 0.4, u.r * 2.6); }
+          if (style === 'slam' && m.userData.since < 0.3 && since >= 0.3) { emit(u.x + Math.sin(u.face), 0.15, u.z + Math.cos(u.face), 24, 3.5, '#b9a58a', 2); ringFx(u.x + Math.sin(u.face), u.z + Math.cos(u.face), 0x9a8468, 0.4, 0.3, 2.2); shake = Math.max(shake, 0.08); }
+          if (style === 'charge' && u.moving && Math.random() < 0.35) emit(u.x - Math.sin(u.face) * 0.8, 0.1, u.z - Math.cos(u.face) * 0.8, 1, 1, '#7d7690', 1);
+        }
+        m.userData.airborne = u.spawn > 0; m.userData.since = since;
       }
       m.material.emissive.setScalar(u.hit > 0 ? 0.55 : 0);
       if (u.king && u.hit <= 0 && level >= 4) m.material.emissive.set('#6b4e22'); // floodlit gate
       if (level >= 8 && u.type === 'taxi' && u.moving && dt > 0)
         for (const sx of [-0.5, 0.5]) emit(u.x - Math.sin(u.face) * 0.8 + Math.cos(u.face) * sx, 0.12, u.z - Math.cos(u.face) * 0.8 - Math.sin(u.face) * sx, 2, 1.6, '#4f6788');
     }
-    for (const [id, m] of meshes) if (!seen.has(id)) { scene.remove(m); velMeshes.delete(m); m.material.dispose(); meshes.delete(id); }
+    for (const [id, m] of meshes) if (!seen.has(id)) {
+      velMeshes.delete(m); meshes.delete(id);
+      if (m.userData.anim) fallen.push({ m, age: 0, y: m.position.y, tilt: (id % 2 ? 1 : -1) });
+      else { scene.remove(m); m.material.dispose(); }
+    }
+    // the beaten topple over and sink into the street
+    for (let i = fallen.length - 1; i >= 0; i--) {
+      const f = fallen[i]; f.age += dt;
+      const fall = Math.min(1, f.age / 0.3);
+      f.m.rotation.z = f.tilt * fall * fall * 1.55;
+      f.m.position.y = Math.max(0, f.y * (1 - fall * fall)) - Math.max(0, f.age - 0.6) * 2.2;
+      f.m.material.emissive.setScalar(Math.max(0, 0.5 - f.age * 2));
+      if (f.age > 1.1) { drop3d(f.m); fallen.splice(i, 1); }
+    }
     for (const [id, g] of rings) if (!seen.has(id)) { scene.remove(g); rings.delete(id); }
     const live = new Set(game.shots);
     for (const sh of game.shots) {
@@ -589,24 +590,6 @@ export function createRenderer(canvas) {
     setShutter(x) { blur.uniforms.uShutter.value = x; },
     pick(px, py, w, h) { ray.setFromCamera({ x: px / w * 2 - 1, y: -(py / h) * 2 + 1 }, camera); return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, z: hit.z } : null; },
     project(x, y, z, w, h) { v.set(x, y, z).project(camera); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; },
-    reset() { for (const f of fx) f.end(); fx.length = 0; first = true; parts.length = 0; look.set(0, 0, HOME); lookV.set(0, 0, 0); shake = 0; for (const m of meshes.values()) { scene.remove(m); velMeshes.delete(m); } meshes.clear(); for (const g of rings.values()) scene.remove(g); rings.clear(); },
+    reset() { for (const f of fx) f.end(); fx.length = 0; for (const f of fallen) drop3d(f.m); fallen.length = 0; first = true; parts.length = 0; look.set(0, 0, HOME); lookV.set(0, 0, 0); shake = 0; for (const m of meshes.values()) { scene.remove(m); velMeshes.delete(m); } meshes.clear(); for (const g of rings.values()) scene.remove(g); rings.clear(); },
   };
-}
-
-let studio;
-const shots = {};
-export function portrait(type) {
-  if (shots[type]) return shots[type];
-  if (!studio) {
-    const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    gl.setSize(160, 160, false);
-    const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2.4);
-    sun.position.set(2, 4, 3); scene.add(sun, new THREE.HemisphereLight(0xdfe8ff, 0x55443a, 1.8));
-    studio = { gl, scene, mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), cam: new THREE.PerspectiveCamera(24, 1, 0.1, 60) };
-  }
-  const { gl, scene, mat, cam } = studio, geo = model(type, 0); geo.computeBoundingSphere();
-  const { center, radius } = geo.boundingSphere, mesh = new THREE.Mesh(geo, mat);
-  cam.position.set(0.55, 0.45, 1).normalize().multiplyScalar(radius * 4.3).add(center); cam.lookAt(center);
-  scene.add(mesh); gl.render(scene, cam); shots[type] = gl.domElement.toDataURL(); scene.remove(mesh);
-  return shots[type];
 }
