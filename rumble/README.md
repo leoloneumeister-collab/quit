@@ -38,3 +38,11 @@ Tap the LEVEL button in game to switch graphics levels 0-9 and compare frame rat
 
 Code: `src/sim.js` (rules and AI), `src/roster.js` (characters), `src/meta.js` (progression), `src/menu.js`, `src/render.js`, `src/models.js`, `src/sound.js`, `src/main.js`.
 Test stills also take `&deck=a,b,...` and `&zap=frames`.
+- Friends tab (hosted version only): accounts, invite link, live 1v1, leaderboard. Friend matches use level 1 cards
+
+## Hosting the online version
+
+Vercel project with this folder as root, plus an Upstash Redis store (sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`).
+`node server/dev.js` runs it all locally on port 8787 with in-memory storage.
+
+

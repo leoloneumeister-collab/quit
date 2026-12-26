@@ -2,7 +2,7 @@
   "name": "puddle-kings",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs", "test": "node test.mjs" },
+  "scripts": { "build": "node build.mjs", "test": "node test.mjs && node server/test.mjs" },
   "dependencies": { "three": "^0.188.0" },
   "devDependencies": { "esbuild": "^0.25.0" }
 }

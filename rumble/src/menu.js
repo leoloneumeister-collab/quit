@@ -3,13 +3,14 @@ import { CARDS } from './sim.js';
 import { TIPS } from './roster.js';
 import { portrait, preview } from './preview.js';
 import * as M from './meta.js';
+import { createOnline } from './online.js';
 
 export const BASE_TIP = { pips: '3 quick little fighters', brolly: 'Tough tank that soaks damage', slinger: 'Long range, also hits flyers', taxi: 'Fast, rams towers only',
   drones: '3 weak flying shooters', golem: 'Slow giant, hits towers only', hydrant: 'Water blasts hit ground groups', zap: 'Lightning from your towers, weaker on towers' };
 export const tip = id => BASE_TIP[id] || TIPS[CARDS[id].role];
 export const icon = id => CARDS[id].spell ? '<em>⚡</em>' : `<img src="${portrait(id)}" alt="">`;
 
-export function createMenu({ sound, onBattle }) {
+export function createMenu({ sound, onBattle, onDuel }) {
   const root = document.getElementById('menu'), body = document.getElementById('mBody'), modal = document.getElementById('modal');
   let tab = 'battle', filter = 'all', state = load();
   function load() {
@@ -27,7 +28,10 @@ export function createMenu({ sound, onBattle }) {
   }
   const deckStrip = () => `<div class="grid four">${state.deck.map(id => card(id)).join('')}${'<div class="tile empty">+</div>'.repeat(8 - state.deck.length)}</div>`;
 
+  // don't repaint the Friends tab while someone is typing in it
+  const net = createOnline({ deck: () => state.deck.slice(), onStart: onDuel, onChange: () => { if (tab === 'friends' && !root.hidden && !body.contains(document.activeElement?.closest('input'))) render(); } });
   const VIEWS = {
+    friends: () => net.view(),
     battle() {
       const lvl = M.playerLevel(state), next = M.DISTRICTS.find(d => d[0] > state.trophies);
       return `<div class="hero"><h1>CLASH<br>BERLIN</h1>
@@ -101,9 +105,11 @@ export function createMenu({ sound, onBattle }) {
 
   root.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
+    e.preventDefault();
     const d = b.dataset;
     sound.start(); sound.play('pick');
-    if (d.tab) { tab = d.tab; body.scrollTop = 0; render(); }
+    if (d.net) { b.blur(); return net.click(d.net, b); }
+    if (d.tab) { tab = d.tab; body.scrollTop = 0; render(); if (tab === 'friends') net.refresh(); }
     else if (b.id === 'battle') onBattle();
     else if (d.filter) { filter = d.filter; render(); }
     else if (d.card) detail(d.card);
@@ -116,7 +122,7 @@ export function createMenu({ sound, onBattle }) {
     else if (d.quest !== undefined && M.claimQuest(state, Number(d.quest))) { sound.play('win'); render(); }
   });
   return {
-    show() { root.hidden = false; render(); },
+    show() { root.hidden = false; if (net.invited && !this.opened) { tab = 'friends'; net.refresh(); } this.opened = true; render(); },
     hide() { still(); root.hidden = true; modal.hidden = true; },
     get open() { return !root.hidden; },
     match(seed) { const r = M.rival(state); return { decks: [state.deck.slice(), r.deck], levels: [M.levelsOf(state), r.levels] }; },

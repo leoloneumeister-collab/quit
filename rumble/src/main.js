@@ -15,6 +15,7 @@ const DT = 1 / 60;
 const testDeck = q.get('deck')?.split(',');
 let game = createGame(Number(q.get('seed')) || (shot ? 5 : Date.now() % 100000), testDeck ? { decks: [testDeck, testDeck] } : undefined);
 let level = q.has('level') ? Number(q.get('level')) : 9;
+let duel = null, view = null;    // duel: a live match against a friend
 let selected = -1, ghost = null, running = !!shot, frameNo = 0, acc = 0, last = 0, fps = 0, fpsN = 0, fpsT = 0, muted = false;
 
 let W = 0, H = 0;
@@ -39,7 +40,7 @@ $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sou
 const cardEls = [...document.querySelectorAll('.card')];
 let shown = '';
 function drawCards() {
-  const p = game.players[0];
+  const p = game.players[duel?.team || 0];
   const sig = p.hand.join() + p.queue[0] + selected;
   if (sig !== shown) {
     shown = sig;
@@ -61,7 +62,11 @@ function aim(e) {
 }
 function drop() {
   if (ghost && selected >= 0) {
-    if (play(game, 0, selected, ghost.x, ghost.z)) selected = -1; else sound.play('no');
+    if (duel) {
+      const me = duel.team, key = game.players[me].hand[selected], s = me ? -1 : 1;
+      if (!duel.countdown && game.players[me].energy >= CARDS[key].cost && canDeploy(game, me, key, s * ghost.x, s * ghost.z)) { duel.play(selected, ghost.x, ghost.z); selected = -1; }
+      else sound.play('no');
+    } else if (play(game, 0, selected, ghost.x, ghost.z)) selected = -1; else sound.play('no');
   }
   ghost = null;
 }
@@ -76,13 +81,15 @@ hud.addEventListener('pointerdown', e => { if (selected >= 0) { aim(e); drop(); 
 function drawHud() {
   h2d.clearRect(0, 0, W, H);
   if (ghost && selected >= 0) {
-    const key = game.players[0].hand[selected], c = CARDS[key], ok = canDeploy(game, 0, key, ghost.x, ghost.z);
+    const me = duel?.team || 0, side = me ? -1 : 1;
+    const key = game.players[me].hand[selected], c = CARDS[key], ok = canDeploy(game, me, key, side * ghost.x, side * ghost.z);
     const rad = c.spell ? c.area : 1;
     h2d.beginPath();
     for (let i = 0; i <= 32; i++) { const a = i / 32 * Math.PI * 2, [x, y] = R.project(ghost.x + Math.cos(a) * rad, 0.1, ghost.z + Math.sin(a) * rad, W, H); i ? h2d.lineTo(x, y) : h2d.moveTo(x, y); }
     h2d.fillStyle = ok ? 'rgba(255,255,255,.22)' : 'rgba(255,60,60,.25)'; h2d.fill(); h2d.strokeStyle = ok ? '#fff' : '#ff5050'; h2d.lineWidth = 2; h2d.stroke();
   }
-  for (const u of game.units) {
+  const seen = view || game;
+  for (const u of seen.units) {
     if (!u.tower && u.hp >= u.max) continue;
     const [x, y] = R.project(u.x, u.tower ? (u.king ? 6 : 6.2) : u.flying ? 3.4 : u.type === 'golem' || u.type === 'brolly' ? 4 : 2.6, u.z, W, H);
     const w = u.tower ? (u.king ? 62 : 48) : 24;
@@ -93,20 +100,44 @@ function drawHud() {
   const left = game.t < MATCH ? MATCH - game.t : MATCH + OVERTIME - game.t;
   const text = `${Math.floor(Math.max(0, left) / 60)}:${String(Math.floor(Math.max(0, left) % 60)).padStart(2, '0')}`;
   $('time').textContent = (game.t >= MATCH ? 'OVERTIME ' : '') + text;
-  $('you').textContent = game.crowns[0]; $('rival').textContent = game.crowns[1];
+  $('you').textContent = seen.crowns[0]; $('rival').textContent = seen.crowns[1];
   $('double').hidden = game.t < MATCH - 60 || game.t > MATCH - 55;
 }
 
-const menu = createMenu({ sound, onBattle: battle });
+const menu = createMenu({ sound, onBattle: battle, onDuel: startDuel });
+function startDuel(session) {
+  R.reset(); duel = session; game = duel.game; view = duel.view(); selected = -1; shown = ''; dragging = false; ghost = null;
+  menu.hide(); $('end').hidden = true; running = false; resize();
+}
+function endDuel() { duel?.stop(); duel = null; view = null; $('wait').hidden = true; }
+function duelFrame(real) {
+  const events = duel.update();
+  game = duel.game; view = duel.view();
+  if (events.length) { R.events(events); for (const e of events) sound.play(e.e); }
+  $('wait').hidden = !(duel.countdown || duel.lagging);
+  $('wait').textContent = duel.countdown ? `vs ${duel.names[1 - duel.team]}  ${duel.countdown}` : 'Waiting for connection…';
+  if (game.over && $('end').hidden) finishDuel();
+}
+function finishDuel() {
+  const d = duel, me = d.team, winner = game.over.winner, mine = winner < 0 ? -1 : winner === me ? 0 : 1;
+  $('verdict').textContent = mine === 0 ? 'You win!' : mine === 1 ? `${d.names[1 - me]} wins` : 'Draw';
+  $('score').textContent = `${game.crowns[me]} : ${game.crowns[1 - me]} crowns`;
+  const r = menu.finish({ winner: mine, crowns: game.crowns[me], played: 0 });
+  $('rewards').innerHTML = `<b>+${r.coins} 🪙</b><b>+${r.xp} XP</b><p id="ranked">Saving result…</p>`;
+  d.finish().then(res => { if ($('ranked')) $('ranked').textContent = res ? `Leaderboard points: ${res.me.points}` : 'Result not saved. Check your connection.'; d.stop(); });
+  sound.play(mine === 0 ? 'win' : 'lose');
+  $('end').hidden = false;
+}
 function battle() {
-  R.reset(); game = createGame(Date.now() % 100000, menu.match()); selected = -1; shown = ''; acc = 0; dragging = false; ghost = null;
+  endDuel(); R.reset(); game = createGame(Date.now() % 100000, menu.match()); selected = -1; shown = ''; acc = 0; dragging = false; ghost = null;
   menu.hide(); $('end').hidden = true; running = true; resize();
 }
-$('again').onclick = () => { $('end').hidden = true; running = false; menu.show(); };
-$('quit').onclick = () => { if (game.over) return; running = false; $('leave').hidden = false; };
-$('leaveNo').onclick = () => { $('leave').hidden = true; running = true; };
+$('again').onclick = () => { $('end').hidden = true; running = false; endDuel(); menu.show(); };
+$('quit').onclick = () => { if (game.over) return; running = false; $('leave').hidden = false; };   // a friend match can't pause
+$('leaveNo').onclick = () => { $('leave').hidden = true; running = !duel; };
 $('leaveYes').onclick = () => {
   $('leave').hidden = true;
+  if (duel) { duel.leave(); menu.finish({ winner: 1, crowns: 0, played: 0 }); endDuel(); return menu.show(); }
   game.over = { winner: 1 };   // giving up counts as a loss
   menu.finish({ winner: 1, crowns: game.crowns[0], played: game.played });
   menu.show();
@@ -138,7 +169,8 @@ function loop(now) {
   if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsN = fpsT = 0; $('fps').textContent = `${fps} fps`; }
   let n = 0;
   if (running) for (acc += real; acc >= DT && n < 6; acc -= DT, n++) tick();
-  if (!menu.open) { R.frame(game, game.t, n * DT, frameNo++); drawHud(); drawCards(); }
+  if (duel) duelFrame(real);
+  if (!menu.open) { const seen = view || game; R.frame(seen, game.t, duel ? real : n * DT, frameNo++); drawHud(); drawCards(); }
   requestAnimationFrame(loop);
 }
 

@@ -15,6 +15,9 @@ export const DECK = ['pips', 'brolly', 'slinger', 'taxi', 'drones', 'golem', 'hy
 export const levelBoost = lvl => 1 + 0.08 * (lvl - 1);
 export const RIVER = 1.0, BRIDGE_X = 5, HALF_W = 8.5, HALF_L = 14.5;
 export const MATCH = 180, OVERTIME = 60;
+export const TICK = 1 / 60;
+const len = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);
+const RING = { 1: [[0, 0]], 2: [[0.8, 0], [-0.8, 0]], 3: [[0.8, 0], [-0.4, 0.6928], [-0.4, -0.6928]] };
 
 export function createGame(seed = 1, { decks = [DECK, DECK], levels = [{}, {}] } = {}) {
   let s = seed >>> 0;
@@ -42,7 +45,7 @@ export function canDeploy(g, team, key, x, z) {
   if (Math.abs(x) > HALF_W || Math.abs(z) > HALF_L) return false;
   if (CARDS[key].spell) return true;
   const d = team === 0 ? 1 : -1;
-  for (const u of g.units) if (u.tower && Math.hypot(u.x - x, u.z - z) < u.r + 0.3) return false;
+  for (const u of g.units) if (u.tower && len(u.x - x, u.z - z) < u.r + 0.3) return false;
   if (z * d > RIVER + 0.2) return true;
   // a fallen side tower opens up that lane
   const fallen = !g.units.some(u => u.tower && !u.king && u.team !== team && Math.sign(u.x) === Math.sign(x || 1));
@@ -59,9 +62,8 @@ export function play(g, team, slot, x, z) {
   const k = levelBoost(g.levels[team][key] || 1);
   if (c.spell) { g.shots.push({ kind: 'zap', team, x, z, t: 0.6, dmg: c.dmg * k }); g.events.push({ e: 'charge', x, z, team }); return true; }
   for (let i = 0; i < c.count; i++) {
-    const a = (i / c.count) * Math.PI * 2;
-    const off = c.count > 1 ? 0.8 : 0;
-    g.units.push({ id: g.nextId++, team, type: key, x: x + Math.cos(a) * off, z: z + Math.sin(a) * off,
+    const [ox, oz] = RING[c.count][i];
+    g.units.push({ id: g.nextId++, team, type: key, x: x + ox, z: z + oz,
       hp: c.hp * k, max: c.hp * k, dmg: c.dmg * k, rate: c.rate, range: c.range, speed: c.speed, r: c.r * 1.25, air: c.air,
       flying: c.flying, shot: c.shot, splash: c.splash, towersOnly: c.towersOnly, cd: 0.5, spawn: 0.6,
       awake: true, face: team === 0 ? Math.PI : 0, moving: false });
@@ -89,7 +91,7 @@ function target(g, u) {
   let best = null, bd = Infinity;
   for (const v of g.units) {
     if (!canHit(u, v)) continue;
-    const d = Math.hypot(v.x - u.x, v.z - u.z) - v.r;
+    const d = len(v.x - u.x, v.z - u.z) - v.r;
     if (u.tower ? d > u.range : !v.tower && d > 6) continue;
     if (d < bd) { bd = d; best = v; }
   }
@@ -101,7 +103,7 @@ export function step(g, dt) {
   g.t += dt;
   const fast = g.t > MATCH - 60 ? 2 : 1;
   for (const p of g.players) p.energy = Math.min(10, p.energy + dt * fast / 2.6);
-  ai(g, dt);
+  if (!g.pvp) ai(g, dt);
   for (const u of g.units) {
     if (u.hp <= 0) continue;
     u.hit = Math.max(0, (u.hit || 0) - dt);
@@ -128,7 +130,7 @@ export function step(g, dt) {
         if (Math.abs(u.x - bx) > 0.6 && Math.abs(u.z) >= RIVER) { tx = bx; tz = -dir * (RIVER + 0.3); }
         else { tx = bx; tz = dir * (RIVER + 0.8); }
       }
-      const l = Math.hypot(tx - u.x, tz - u.z) || 1;
+      const l = len(tx - u.x, tz - u.z) || 1;
       u.x += (tx - u.x) / l * u.speed * dt;
       u.z += (tz - u.z) / l * u.speed * dt;
       u.face = Math.atan2(tx - u.x, tz - u.z);
@@ -141,7 +143,7 @@ export function step(g, dt) {
     for (let j = i + 1; j < g.units.length; j++) {
       const b = g.units[j];
       if (!!a.flying !== !!b.flying) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01, o = a.r + b.r - d;
+      const dx = b.x - a.x, dz = b.z - a.z, d = len(dx, dz) || 0.01, o = a.r + b.r - d;
       if (o <= 0 || (a.tower && b.tower)) continue;
       const wa = a.tower ? 0 : b.tower ? 1 : b.r / (a.r + b.r), wb = a.tower ? 1 : b.tower ? 0 : 1 - wa;
       a.x -= dx / d * o * wa; a.z -= dz / d * o * wa;
@@ -157,16 +159,16 @@ export function step(g, dt) {
     if (s.kind === 'zap') {
       s.t -= dt;
       if (s.t <= 0) {
-        for (const v of g.units) if (v.team !== s.team && Math.hypot(v.x - s.x, v.z - s.z) < CARDS.zap.area + v.r) hurt(g, v, s.dmg * (v.tower ? 0.4 : 1));
+        for (const v of g.units) if (v.team !== s.team && len(v.x - s.x, v.z - s.z) < CARDS.zap.area + v.r) hurt(g, v, s.dmg * (v.tower ? 0.4 : 1));
         g.events.push({ e: 'zap', x: s.x, z: s.z, team: s.team }); s.done = true;
       }
       continue;
     }
     const v = s.to, ty = v.flying ? 2.2 : 0.8;
-    const dx = v.x - s.x, dy = ty - s.y, dz = v.z - s.z, d = Math.hypot(dx, dy, dz), sp = (s.kind === 'glob' ? 9 : 16) * dt;
+    const dx = v.x - s.x, dy = ty - s.y, dz = v.z - s.z, d = len(dx, dy, dz), sp = (s.kind === 'glob' ? 9 : 16) * dt;
     if (d <= sp + v.r * 0.5) {
       s.done = true;
-      if (s.splash) { for (const w of g.units) if (w.team !== s.team && !w.flying && Math.hypot(w.x - v.x, w.z - v.z) < s.splash + w.r) hurt(g, w, s.dmg); g.events.push({ e: 'splash', x: v.x, z: v.z }); }
+      if (s.splash) { for (const w of g.units) if (w.team !== s.team && !w.flying && len(w.x - v.x, w.z - v.z) < s.splash + w.r) hurt(g, w, s.dmg); g.events.push({ e: 'splash', x: v.x, z: v.z }); }
       else hurt(g, v, s.dmg);
     } else { s.x += dx / d * sp; s.y += dy / d * sp; s.z += dz / d * sp; }
   }
@@ -198,7 +200,7 @@ export function autoPlay(g, team) {
   const zap = affordable.find(([k]) => k === 'zap');
   if (zap) for (const u of g.units) {
     if (u.team === team || u.tower) continue;
-    if (g.units.filter(v => v.team !== team && !v.tower && Math.hypot(v.x - u.x, v.z - u.z) < 2).length >= 3) return void play(g, team, zap[1], u.x, u.z);
+    if (g.units.filter(v => v.team !== team && !v.tower && len(v.x - u.x, v.z - u.z) < 2).length >= 3) return void play(g, team, zap[1], u.x, u.z);
   }
   const troops = affordable.filter(([k]) => k !== 'zap');
   if (!troops.length) return;
