@@ -78,7 +78,7 @@ export async function handle(store, body, { now = Date.now(), ip = '?' } = {}) {
         const u = await store.get(`user:${key}`);
         if (winner === i) { u.wins++; u.points += 30; } else if (winner === 1 - i) { u.losses++; u.points = Math.max(0, u.points - 15); }
         await store.set(`user:${key}`, u);
-        await store.rank('board', u.points, key);
+        if (winner >= 0) await store.rank('board', u.points, key);
       }
     return { winner, me: publicUser(await store.get(`user:${me}`)) };
   }
@@ -96,7 +96,6 @@ async function auth(store, { action, name, password }, ip) {
     const salt = randomBytes(16), hash = await scrypt(password, salt, 32);
     const user = { name, salt: salt.toString('base64'), hash: hash.toString('base64'), points: 0, wins: 0, losses: 0 };
     if (!await store.setNew(`user:${key}`, user)) fail(409, 'That name is taken');
-    await store.rank('board', 0, key);
   } else {
     const u = await store.get(`user:${key}`);
     const hash = await scrypt(password, u ? Buffer.from(u.salt, 'base64') : randomBytes(16), 32);
