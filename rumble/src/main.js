@@ -1,4 +1,4 @@
-import { createGame, step, play, canDeploy, autoPlay, CARDS, MATCH, OVERTIME } from './sim.js';
+import { createGame, step, play, canDeploy, autoPlay, CARDS, MATCH, OVERTIME, HALF_W, HALF_L } from './sim.js';
 import { createRenderer, LEVEL_NAMES } from './render.js';
 import { createMenu, icon, tip } from './menu.js';
 import { CHESTS } from './meta.js';
@@ -12,7 +12,7 @@ const shot = q.get('shot');
 const R = createRenderer(canvas);
 const DT = 1 / 60;
 // ?shot=S&deck=a,b,...&zap=1 are for repeatable test stills
-const testDeck = q.get('deck')?.split(',');
+const testDeck = q.get('deck')?.split(',');   // &pick=N shows the placement zones for card N
 let game = createGame(Number(q.get('seed')) || (shot ? 5 : Date.now() % 100000), testDeck ? { decks: [testDeck, testDeck] } : undefined);
 let level = q.has('level') ? Number(q.get('level')) : 9;
 let duel = null, view = null;    // duel: a live match against a friend
@@ -77,9 +77,40 @@ addEventListener('pointerup', e => { if (!dragging) return; dragging = false; ai
 addEventListener('pointercancel', () => { dragging = false; ghost = null; });
 hud.addEventListener('pointerdown', e => { if (selected >= 0) { aim(e); drop(); } });
 
+/* ---------- placement zones: built from the same rule that accepts a drop ---------- */
+let zones = null, zoneSig = '';
+function placement(me, key) {
+  const side = me ? -1 : 1, sig = [me, !!CARDS[key].spell, W, H, game.units.filter(u => u.tower).length].join();
+  const moving = Math.floor(performance.now() / 250);             // the camera drifts, so redraw the outline now and then
+  if (sig + moving === zoneSig) return zones;
+  zoneSig = sig + moving;
+  const STEP = 0.5, nx = Math.round(HALF_W * 2 / STEP), nz = Math.round(HALF_L * 2 / STEP);
+  const at = (i, j) => [-HALF_W + i * STEP, -HALF_L + j * STEP];  // as seen on screen
+  const ok = (i, j) => { if (i < 0 || j < 0 || i >= nx || j >= nz) return false; const [x, z] = at(i, j); return canDeploy(game, me, key, side * (x + STEP / 2), side * (z + STEP / 2)); };
+  const grid = Array.from({ length: nx }, (_, i) => Array.from({ length: nz }, (_, j) => ok(i, j)));
+  const yes = new Path2D(), no = new Path2D(), edge = new Path2D();
+  const P = (x, z) => R.project(x, 0.12, z, W, H);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const [x, z] = at(i, j), c = [P(x, z), P(x + STEP, z), P(x + STEP, z + STEP), P(x, z + STEP)], path = grid[i][j] ? yes : no;
+    path.moveTo(...c[0]); c.slice(1).forEach(p => path.lineTo(...p)); path.closePath();
+    if (!grid[i][j]) continue;
+    [[0, -1, 0, 1], [1, 0, 1, 2], [0, 1, 2, 3], [-1, 0, 3, 0]].forEach(([di, dj, a, b]) => { if (!grid[i + di]?.[j + dj]) { edge.moveTo(...c[a]); edge.lineTo(...c[b]); } });
+  }
+  return (zones = { yes, no, edge });
+}
+function drawPlacement() {
+  if (selected < 0 || game.over) return;
+  const me = duel?.team || 0, key = game.players[me].hand[selected], z = placement(me, key);
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 220);
+  h2d.fillStyle = 'rgba(190,20,30,.30)'; h2d.fill(z.no);
+  h2d.fillStyle = `rgba(90,255,160,${0.14 + pulse * 0.08})`; h2d.fill(z.yes);
+  h2d.strokeStyle = '#7dffb0'; h2d.lineWidth = 2.5; h2d.stroke(z.edge);
+}
+
 /* ---------- overlay: health bars, timer, drop preview (never post-processed) ---------- */
 function drawHud() {
   h2d.clearRect(0, 0, W, H);
+  drawPlacement();
   if (ghost && selected >= 0) {
     const me = duel?.team || 0, side = me ? -1 : 1;
     const key = game.players[me].hand[selected], c = CARDS[key], ok = canDeploy(game, me, key, side * ghost.x, side * ghost.z);
@@ -123,7 +154,7 @@ function finishDuel() {
   $('verdict').textContent = mine === 0 ? 'You win!' : mine === 1 ? `${d.names[1 - me]} wins` : 'Draw';
   $('score').textContent = `${game.crowns[me]} : ${game.crowns[1 - me]} crowns`;
   const r = menu.finish({ winner: mine, crowns: game.crowns[me], played: 0 });
-  $('rewards').innerHTML = `<b>+${r.coins} 🪙</b><b>+${r.xp} XP</b><p id="ranked">Saving result…</p>`;
+  $('rewards').innerHTML = `<b>+${r.coins} 🪙</b><b>+${r.xp} XP</b>${r.bonus.map(b => `<p>${CHESTS[b.type].icon} Bonus chest: ${b.why}</p>`).join('')}<p id="ranked">Saving result…</p>`;
   d.finish().then(res => { if ($('ranked')) $('ranked').textContent = res ? `Leaderboard points: ${res.me.points}` : 'Result not saved. Check your connection.'; d.stop(); });
   sound.play(mine === 0 ? 'win' : 'lose');
   $('end').hidden = false;
@@ -156,7 +187,7 @@ function tick() {
     $('score').textContent = `${game.crowns[0]} : ${game.crowns[1]} crowns`;
     if (!shot) {
       const r = menu.finish({ winner: game.over.winner, crowns: game.crowns[0], played: game.played });
-      $('rewards').innerHTML = `<b>${r.trophies >= 0 ? '+' : ''}${r.trophies} 🏆</b><b>+${r.coins} 🪙</b><b>+${r.xp} XP</b>` + (r.chest ? `<p>${CHESTS[r.chest].icon} ${CHESTS[r.chest].name} added to your chests</p>` : '') + (r.district ? `<p>📍 New district: ${r.district}!</p>` : '');
+      $('rewards').innerHTML = `<b>${r.trophies >= 0 ? '+' : ''}${r.trophies} 🏆</b><b>+${r.coins} 🪙</b><b>+${r.xp} XP</b>` + (r.chest ? `<p>${CHESTS[r.chest].icon} ${CHESTS[r.chest].name} added to your chests</p>` : '') + r.bonus.map(b => `<p>${CHESTS[b.type].icon} Bonus ${CHESTS[b.type].name}: ${b.why}</p>`).join('') + (r.district ? `<p>📍 New district: ${r.district}!</p>` : '');
     }
     sound.play(game.over.winner === 0 ? 'win' : 'lose');
     $('end').hidden = false;
@@ -188,6 +219,8 @@ if (shot) {
   go(Math.max(0, Math.round(end / DT) - 30), false);
   go(Math.min(30, Math.round(end / DT)), true);
   if (q.has('zap')) { game.players[0].energy = 10; const i = game.players[0].hand.indexOf('zap'); play(game, 0, i, 2, -3); for (let k = 0; k < Number(q.get('zap')); k++) { tick(); R.frame(game, game.t, DT, frameNo++); } }
-  drawHud(); drawCards(); $('fps').textContent = '';
-  window.__ready = true;
+  if (q.has('pick')) selected = Number(q.get('pick'));
+  drawCards(); $('fps').textContent = '';
+  // the card hint can resize the stage, so draw once more after layout settles
+  requestAnimationFrame(() => requestAnimationFrame(() => { R.frame(game, game.t, 0, frameNo++); drawHud(); window.__ready = true; }));
 } else requestAnimationFrame(loop);

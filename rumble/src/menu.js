@@ -3,6 +3,7 @@ import { CARDS } from './sim.js';
 import { TIPS } from './roster.js';
 import { portrait, preview } from './preview.js';
 import * as M from './meta.js';
+import { openShow } from './chest.js';
 import { createOnline } from './online.js';
 
 export const BASE_TIP = { pips: '3 quick little fighters', brolly: 'Tough tank that soaks damage', slinger: 'Long range, also hits flyers', taxi: 'Fast, rams towers only',
@@ -49,13 +50,18 @@ export function createMenu({ sound, onBattle, onDuel }) {
         <div class="grid four">${ids.map(id => card(id, state.deck.includes(id) ? 'inDeck' : '')).join('')}</div>`;
     },
     chests() {
-      const slots = [0, 1, 2, 3].map(i => {
+      const slots = Array.from({ length: Math.max(4, state.chests.length) }, (_, i) => {
         const c = state.chests[i];
         if (!c) return '<div class="slot empty">Win a match to fill this slot</div>';
         const info = M.CHESTS[c.type];
-        return `<button class="slot" data-open="${i}"><b>${info.icon}</b><span>${info.name}</span><small>OPEN</small></button>`;
+        return `<button class="slot" data-open="${i}"><b>${info.icon}</b><span>${info.name}</span><small>${c.why || 'OPEN'}</small></button>`;
       }).join('');
-      return `<h2>Your chests</h2><div class="grid two">${slots}</div><h2>Shop <small>diamonds are only earned by playing</small></h2>
+      const way = (text, have, goal, type) => `<div class="quest"><div><b>${text}</b><div class="bar"><div style="width:${have / goal * 100}%"></div></div><small>${have}/${goal}</small></div><span>${M.CHESTS[type].icon}</span></div>`;
+      const next = M.DISTRICTS.find(d => d[0] > state.best);
+      const ways = way('Crowns taken', (state.crowns || 0) % M.CROWN_GOAL, M.CROWN_GOAL, 'silver') + way('Wins in a row', state.streak % M.STREAK_GOAL, M.STREAK_GOAL, 'silver')
+        + way('Matches played', state.games % M.PLAY_GOAL, M.PLAY_GOAL, 'wood') + way('All 3 daily quests', state.quests.list.filter(q => q.claimed).length, 3, 'silver')
+        + (next ? way(`Reach ${next[1]}`, state.best, next[0], 'gold') : '');
+      return `<h2>Your chests</h2><div class="grid two">${slots}</div><h2>Ways to earn chests <small>plus winning, player level ups and daily days 4 and 7</small></h2>${ways}<h2>Shop <small>diamonds are only earned by playing</small></h2>
         <div class="grid three">${Object.entries(M.CHESTS).map(([k, c]) => `<button class="slot" data-buy="${k}" ${state.gems < c.buy ? 'disabled' : ''}><b>${c.icon}</b><span>${c.name}</span><small>💎 ${c.buy}</small></button>`).join('')}</div>`;
     },
     daily() {
@@ -97,10 +103,8 @@ export function createMenu({ sound, onBattle, onDuel }) {
     if (!c.spell) stopView = preview(document.getElementById('view'), id);
   }
   function showLoot(loot, title = M.CHESTS[loot.type].name) {
-    sound.play('chest');
-    popup(`<h2>${M.CHESTS[loot.type].icon} ${title}</h2><p>🪙 ${loot.coins} &nbsp; 💎 ${loot.gems}</p>
-      <div class="grid four loot">${loot.cards.map((c, i) => `<div class="tile ${M.rarity(c.id)}" style="animation-delay:${0.25 + i * 0.3}s"><b>${icon(c.id)}</b><span>${CARDS[c.id].name}</span><small>${c.isNew ? 'NEW! ' : ''}×${c.n}</small></div>`).join('')}</div>
-      <button class="big wide" data-close>Collect</button>`);
+    still();
+    openShow(modal, loot, { title, icon, sound, onDone: close });
   }
 
   root.addEventListener('click', e => {
@@ -119,7 +123,7 @@ export function createMenu({ sound, onBattle, onDuel }) {
     else if (d.open !== undefined) { const l = M.openChest(state, Number(d.open)); if (l) { save(); showLoot(l); } }
     else if (d.buy) { const l = M.buyChest(state, d.buy); if (l) { save(); showLoot(l); } }
     else if (b.id === 'claim') { const r = M.claimDaily(state, M.dayKey()); if (r) { save(); if (r.loot) showLoot(r.loot, 'Daily chest'); else { sound.play('win'); render(); } } }
-    else if (d.quest !== undefined && M.claimQuest(state, Number(d.quest))) { sound.play('win'); render(); }
+    else if (d.quest !== undefined) { const r = M.claimQuest(state, Number(d.quest)); if (r) { sound.play(r.chest ? 'chest' : 'win'); render(); } }
   });
   return {
     show() { root.hidden = false; if (net.invited && !this.opened) { tab = 'friends'; net.refresh(); } this.opened = true; render(); },

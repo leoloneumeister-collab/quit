@@ -50,4 +50,12 @@ assert.equal(Object.keys(m.cards).length <= ids.length, true);
 assert(m.gems >= 0 && m.coins >= 0);
 for (let i = 0; i < 200; i++) { const r = M.rival(m, rand); assert.equal(new Set(r.deck).size, 8, 'rival deck'); }
 const t0 = m.trophies; M.finishMatch(m, { winner: 1, crowns: 0, played: 3 }, rand); assert(m.trophies >= 0 && m.trophies <= t0, 'no negative trophies');
+// chests can be earned in several ways
+const n = M.fresh(); n.chests = []; M.refreshQuests(n, '2026-12-26');
+const why = [];
+for (let i = 0; i < 6; i++) why.push(...M.finishMatch(n, { winner: 0, crowns: 2, played: 5 }, rand).bonus.map(b => b.why));
+for (const word of ['crowns', 'wins in a row', 'matches played', 'Reached', 'Player level']) assert(why.some(w => w.includes(word)), 'bonus chest: ' + word);
+for (const q of n.quests.list) q.n = 99;
+const got = [0, 1, 2].map(i => M.claimQuest(n, i)).map(r => r.chest);
+assert.deepEqual(got, [null, null, 'silver'], 'chest for clearing the quests');
 console.log('ok:', Object.keys(m.cards).length, 'cards reachable through chests');

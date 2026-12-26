@@ -46,7 +46,9 @@ export function claimQuest(s, i) {
   const q = s.quests.list[i], info = q && questInfo(q.id);
   if (!q || q.claimed || q.n < info.goal) return null;
   q.claimed = true; s.coins += info.coins || 0; s.gems += info.gems || 0;
-  return info;
+  const all = s.quests.list.every(x => x.claimed);
+  if (all) s.chests.push({ type: 'silver', why: 'All quests done' });
+  return { ...info, chest: all ? 'silver' : null };
 }
 
 export const dailyReady = (s, today) => s.daily.day !== today;
@@ -124,9 +126,13 @@ export function rival(s, rand = Math.random) {
   return { deck, levels: Object.fromEntries(deck.map(id => [id, avg])) };
 }
 
+export const CROWN_GOAL = 10, STREAK_GOAL = 3, PLAY_GOAL = 5;
+// chests earned on top of the win chest; these never get lost to full slots
+function bonus(s, list, type, why) { s.chests.push({ type, why }); list.push({ type, why }); }
+
 // called once when a match ends
 export function finishMatch(s, { winner, crowns, played }, rand = Math.random) {
-  const won = winner === 0, lost = winner === 1, before = district(s.trophies);
+  const won = winner === 0, lost = winner === 1, before = district(s.trophies), bestBefore = s.best;
   s.games++; if (won) s.wins++;
   s.streak = won ? s.streak + 1 : 0;
   const r = { won, trophies: won ? 30 : lost ? -Math.min(15, s.trophies) : 0, coins: (won ? 60 : 20) + crowns * 10 + (won ? Math.min(5, s.streak) * 10 : 0), xp: won ? 30 : 12, chest: null, district: null };
@@ -136,6 +142,13 @@ export function finishMatch(s, { winner, crowns, played }, rand = Math.random) {
     s.chests.push({ type }); r.chest = type;
   }
   if (district(s.trophies) !== before && won) r.district = district(s.trophies);
+  r.bonus = [];
+  const crownsBefore = s.crowns || 0; s.crowns = crownsBefore + crowns;
+  if (Math.floor(s.crowns / CROWN_GOAL) > Math.floor(crownsBefore / CROWN_GOAL)) bonus(s, r.bonus, 'silver', `${CROWN_GOAL} crowns`);
+  if (won && s.streak % STREAK_GOAL === 0) bonus(s, r.bonus, 'silver', `${STREAK_GOAL} wins in a row`);
+  if (s.games % PLAY_GOAL === 0) bonus(s, r.bonus, 'wood', `${PLAY_GOAL} matches played`);
+  if (playerLevel(s) > playerLevel({ xp: s.xp - r.xp })) bonus(s, r.bonus, 'wood', `Player level ${playerLevel(s)}`);
+  if (district(s.best) !== district(bestBefore)) bonus(s, r.bonus, 'gold', `Reached ${district(s.best)}`);
   progress(s, 'play'); if (won) progress(s, 'win'); progress(s, 'crown', crowns); progress(s, 'deploy', played);
   return r;
 }
