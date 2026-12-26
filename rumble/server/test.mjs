@@ -1,10 +1,13 @@
 import assert from 'node:assert';
 import { handle } from './game.js';
-import { memoryStore } from './store.js';
+import { memoryStore, sqlStore } from './store.js';
 import { DECK } from '../src/sim.js';
 import { newMatch, advance, inOrder } from '../src/netplay.js';
 
-const store = memoryStore();
+// DATABASE_URL=... runs the same checks against a real Postgres
+let pool;
+if (process.env.DATABASE_URL) { const pg = (await import('pg')).default; pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }); }
+const store = pool ? sqlStore(async (text, params) => (await pool.query(text, params)).rows) : memoryStore();
 let now = 1_000_000;
 const call = (body, ip = 'a') => handle(store, body, { now, ip });
 const refused = async (body, status) => assert.equal((await call(body).then(() => ({ status: 200 }), e => e)).status, status, JSON.stringify(body));
@@ -60,4 +63,8 @@ assert.equal((await call({ action: 'finish', token: a.token, code: two_.code }))
 
 for (let i = 0; i < 20; i++) await call({ action: 'login', name: 'Ben', password: 'badbad' }, 'x').catch(() => {});
 assert.equal((await call({ action: 'login', name: 'Ben', password: 'secret2' }, 'x').then(() => ({}), e => e)).status, 429, 'guessing is throttled');
-console.log('ok: accounts, invites, fair results, leaderboard');
+// cards sent at the same moment are all kept
+await Promise.all(Array.from({ length: 20 }, (_, i) => store.push('race', i, 60)));
+assert.equal((await store.range('race', 0)).length, 20);
+console.log('ok: accounts, invites, fair results, leaderboard', pool ? '(postgres)' : '(memory)');
+await pool?.end();

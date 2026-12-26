@@ -1,7 +1,7 @@
-# Clash Berlin
+# Berlin Fights
 
 A phone lane-battle card game on a rainy Berlin night. Original units and art, synthesized sound.
-"Clash" is a Supercell brand: rename before any store release.
+An original game in the lane-battle card genre.
 You (red) against a computer rival (violet). 3 minutes, then sudden-death overtime.
 
 ## Run
@@ -42,7 +42,7 @@ Test stills also take `&deck=a,b,...` and `&zap=frames`.
 
 ## Hosting the online version
 
-Vercel project with this folder as root, plus an Upstash Redis store (sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`).
+Vercel project with this folder as root, plus a Neon Postgres database (sets `DATABASE_URL`).
 `node server/dev.js` runs it all locally on port 8787 with in-memory storage.
 
 

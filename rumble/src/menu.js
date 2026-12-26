@@ -34,7 +34,7 @@ export function createMenu({ sound, onBattle, onDuel }) {
     friends: () => net.view(),
     battle() {
       const lvl = M.playerLevel(state), next = M.DISTRICTS.find(d => d[0] > state.trophies);
-      return `<div class="hero"><h1>CLASH<br>BERLIN</h1>
+      return `<div class="hero"><h1>BERLIN<br>FIGHTS</h1>
         <p class="district">📍 ${M.district(state.trophies)}</p>
         <p>${next ? `${next[0] - state.trophies} 🏆 to ${next[1]}` : 'Top district. Hold it.'}</p>
         <button class="big" id="battle" ${state.deck.length === 8 ? '' : 'disabled'}>BATTLE</button>

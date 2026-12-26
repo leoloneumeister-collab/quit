@@ -1,9 +1,10 @@
 import { handle } from '../server/game.js';
-import { redisStore } from '../server/store.js';
+import { neon } from '@neondatabase/serverless';
+import { sqlStore } from '../server/store.js';
 
-const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const store = url && token ? redisStore(url, token) : null;
+const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const sql = url && neon(url);
+const store = sql ? sqlStore((text, params) => sql.query(text, params)) : null;
 
 export default async function (req, res) {
   res.setHeader('Cache-Control', 'no-store');

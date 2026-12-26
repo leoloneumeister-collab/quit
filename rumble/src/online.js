@@ -55,7 +55,7 @@ export function createOnline({ deck, onStart, onChange }) {
   }
   const share = async () => {
     const url = `${location.origin}/?room=${invite}`;
-    try { await (navigator.share ? navigator.share({ title: 'Clash Berlin', text: 'Fight me!', url }) : navigator.clipboard.writeText(url)); if (!navigator.share) message = 'Link copied'; }
+    try { await (navigator.share ? navigator.share({ title: 'Berlin Fights', text: 'Fight me!', url }) : navigator.clipboard.writeText(url)); if (!navigator.share) message = 'Link copied'; }
     catch { message = url; }
     onChange();
   };
