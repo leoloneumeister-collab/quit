@@ -44,7 +44,7 @@ export function createRenderer(canvas) {
   gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 5, 160);
-  let level = 9, W = 1, H = 1, dist = 50;
+  let level = 9, fixes = 5, W = 1, H = 1, dist = 50;
 
   const ambient = new THREE.AmbientLight(0xffffff, 1);
   const hemi = new THREE.HemisphereLight(0xbcd4ff, 0x4a3f35, 1);
@@ -61,12 +61,12 @@ export function createRenderer(canvas) {
   unitMat.onBeforeCompile = sh => { sh.uniforms.uLift = lift; sh.fragmentShader = 'uniform float uLift;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * uLift;'); };
 
   /* ---------- ground with puddles, ripples and a planar reflection ---------- */
-  const groundU = { uTex: U(groundTexture()), uUseTex: U(1), uWet: U(1), uRain: U(1), uTime: U(0), uRefl: U(null), uReflM: U(new THREE.Matrix4()) };
+  const groundU = { uTex: U(groundTexture()), uUseTex: U(1), uWet: U(1), uRain: U(1), uTime: U(0), uStreak: U(0), uRefl: U(null), uReflM: U(new THREE.Matrix4()) };
   const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   groundMat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, groundU);
     sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position,1.0)).xyz;');
-    sh.fragmentShader = `varying vec3 vW; uniform sampler2D uTex, uRefl; uniform mat4 uReflM; uniform float uUseTex, uWet, uRain, uTime;
+    sh.fragmentShader = `varying vec3 vW; uniform sampler2D uTex, uRefl; uniform mat4 uReflM; uniform float uUseTex, uWet, uRain, uTime, uStreak;
       ${NOISE}
       vec2 ripples(vec2 p){ vec2 n=vec2(0.0); for(int k=0;k<2;k++){ vec2 q=p*(0.8+float(k)*0.5)+float(k)*17.3; vec2 id=floor(q), f=fract(q)-0.5;
         float ph=fract(uTime*(0.9+0.3*h21(id+3.1))+h21(id)); vec2 d=f-(vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.4; float l=length(d);
@@ -87,7 +87,13 @@ export function createRenderer(canvas) {
           vec2 uv = rp.xy/rp.w + rip*0.012 + (vec2(vn(vW.xz*3.0+uTime*uRain*0.6), vn(vW.xz*3.0+9.0))-0.5)*0.006*(1.0+river*2.0);
           vec3 refl = texture2D(uRefl, uv).rgb;
           if (puddle < 0.5) refl = (refl + texture2D(uRefl, uv+vec2(0.004,0.006)).rgb + texture2D(uRefl, uv-vec2(0.004,0.009)).rgb + texture2D(uRefl, uv+vec2(-0.005,0.015)).rgb)*0.25;
-          outgoingLight += refl * mix(0.12, 0.7, puddle) * uWet + length(rip) * vec3(0.09,0.12,0.18);
+          outgoingLight += refl * mix(0.12, 0.7, puddle) * uWet + length(rip) * vec3(0.09,0.12,0.18) * (1.0 - 0.6*uStreak);
+          if (uStreak > 0.0) { // bright lights smear down the wet road
+            vec3 s = vec3(0.0); float j = h21(floor(vW.xz*14.0));
+            for (int i=-9;i<=9;i++) { vec2 o = uv + vec2((vn(vec2(vW.z*5.0, float(i)))-0.5)*0.006, (float(i)+j-0.5)*0.011);
+              s += max(texture2D(uRefl, o).rgb - 0.55, 0.0) * (1.0 - abs(float(i))/10.0); }
+            outgoingLight += s / (1.0 + s*0.35) * vec3(0.17, 0.12, 0.085) * (0.7 + 0.6*puddle);
+          }
         }
         #include <opaque_fragment>`);
   };
@@ -132,6 +138,25 @@ export function createRenderer(canvas) {
   const cones = new THREE.Group();
   for (const [x, z] of LAMPS) { const m = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.5, 20, 1, true), coneMat); m.position.set(x - Math.sign(x) * 0.6, 1.75, z); cones.add(m); }
   scene.add(cones);
+  const orbPos = [], orbCol = [], orbSize = [], tint = new THREE.Color();
+  const orb = (x, y, z, hex, size) => { orbPos.push(x, y, z); tint.set(hex); orbCol.push(tint.r, tint.g, tint.b); orbSize.push(size); };
+  for (const [x, z] of LAMPS) orb(x - Math.sign(x) * 0.6, 3.6, z, '#ff9a3c', 2.6);
+  for (const x of [-7.6, 7.6]) { orb(x, 2.6, -1.6, '#ff3522', 1.5); orb(x, 2.6, 1.6, '#2ee6b0', 1.2); }
+  let os = 23; const or = () => (os = (os * 16807) % 2147483647) / 2147483647; // own sequence, so the rain stays put
+  for (let i = 0; i < 30; i++) orb(or() * 26 - 13, 1 + or() * 6, -17.5 - or() * 3, ['#ff9a3c', '#ffc45e', '#ff4a2a', '#2ecbe6'][(or() * 4) | 0], 0.7 + or() * 1.3);
+  const orbGeo = new THREE.BufferGeometry();
+  orbGeo.setAttribute('position', new THREE.Float32BufferAttribute(orbPos, 3));
+  orbGeo.setAttribute('color', new THREE.Float32BufferAttribute(orbCol, 3));
+  orbGeo.setAttribute('size', new THREE.Float32BufferAttribute(orbSize, 1));
+  const orbScale = U(1);
+  const orbs = new THREE.Points(orbGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uScale: orbScale },
+    vertexShader: `attribute float size; attribute vec3 color; uniform float uScale; varying vec3 vC;
+      void main(){ vC = color; vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = size*uScale/-mv.z; }`,
+    fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord-0.5)*2.0; if (d > 1.0) discard;
+      float core = smoothstep(0.34, 0.16, d), halo = pow(1.0-d, 2.2); gl_FragColor = vec4(vC*(core*1.8 + halo*0.55), 1.0); }`,
+  }));
+  scene.add(orbs);
   const fog = new THREE.FogExp2(0x2c4468, 0);
   scene.fog = fog;
 
@@ -142,11 +167,11 @@ export function createRenderer(canvas) {
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = count;
     return g;
   };
-  const rainU = { uTime: U(0), uLean: U(new THREE.Vector2()), uLamps: lampUniform };
+  const rainU = { uFine: U(0), uTime: U(0), uLean: U(new THREE.Vector2()), uLamps: lampUniform };
   const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   const rain = new THREE.Mesh(rainGeo(2600, 0.032, 1.05), new THREE.ShaderMaterial({
     ...additive, side: THREE.DoubleSide, uniforms: rainU,
-    vertexShader: `attribute vec4 aSeed; uniform float uTime; uniform vec2 uLean; uniform vec3 uLamps[8]; varying float vA; varying vec3 vC;
+    vertexShader: `attribute vec4 aSeed; uniform float uTime, uFine; uniform vec2 uLean; uniform vec3 uLamps[8]; varying float vA; varying vec3 vC;
       void main(){ vec3 box = vec3(24.0, 14.0, 38.0);
         float fall = 17.0 + aSeed.w*6.0;
         vec3 p = vec3(aSeed.x, aSeed.y, aSeed.z)*box; p.y -= uTime*fall; p.xz += uLean*uTime*fall;
@@ -156,7 +181,10 @@ export function createRenderer(canvas) {
         vC = mix(vec3(0.55,0.68,0.9), vec3(1.0,0.72,0.42), clamp(near*1.5,0.0,1.0));
         vec3 dir = normalize(vec3(uLean.x, -1.0, uLean.y));
         vec3 side = normalize(cross(dir, cameraPosition - p));
-        gl_Position = projectionMatrix*viewMatrix*vec4(p + side*position.x - dir*position.y, 1.0); }`,
+        float big = fract(aSeed.w*7.31); big *= big;
+        float wide = mix(1.0, 0.9 + big*2.2, uFine), longer = mix(1.0, 0.18 + big*0.5, uFine);
+        vA *= mix(1.0, (0.45 + big*1.6) * step(0.4, fract(aSeed.w*3.77)), uFine);
+        gl_Position = projectionMatrix*viewMatrix*vec4(p + side*position.x*wide - dir*position.y*longer, 1.0); }`,
     fragmentShader: `varying float vA; varying vec3 vC; void main(){ gl_FragColor = vec4(vC*vA, 1.0); }`,
   }));
   const splash = new THREE.Mesh(rainGeo(260, 1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -289,7 +317,7 @@ export function createRenderer(canvas) {
       for (int i=0;i<14;i++) sum += texture2D(tex, vUv + v*((float(i)+j)/13.0 - 0.5)).rgb;
       gl_FragColor = vec4(sum/14.0, 1.0); }`, { tex: U(null), uDepth: U(depthTex), uVel: U(velRT.texture), uInvVP: U(new THREE.Matrix4()), uPrevVP: U(prevVP), uShutter: U(2.5), uCam: U(new THREE.Vector3()) });
 
-  const final = pass(`uniform sampler2D tex, b0, b1, b2, b3, uVel; uniform float uBloom, uFilm, uFrame; uniform vec2 uRes;
+  const final = pass(`uniform sampler2D tex, b0, b1, b2, b3, uVel; uniform float uBloom, uFilm, uFrame, uNeutral, uSoft; uniform vec2 uRes;
     ${NOISE}
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
     vec3 toSRGB(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(0.0031308, c)); }
@@ -298,6 +326,10 @@ export function createRenderer(canvas) {
       vec2 ca = uFilm * q * smoothstep(0.12, 0.5, dot(q,q)) * 0.012;   // colour fringe, corners only
       vec3 c = vec3(texture2D(tex, vUv+ca).r, texture2D(tex, vUv).g, texture2D(tex, vUv-ca).b);
       c += uBloom*(texture2D(b0,vUv).rgb*0.35 + texture2D(b1,vUv).rgb*0.3 + texture2D(b2,vUv).rgb*0.25 + texture2D(b3,vUv).rgb*0.2);
+      float far = uSoft * max(smoothstep(0.81, 0.9, vUv.y), 1.0 - smoothstep(0.0, 0.07, vUv.y));
+      if (far > 0.0) { vec3 s = c; for (int i=0;i<28;i++) { float a = float(i)*2.39996, r = sqrt((float(i)+0.5)/28.0)*0.008*far;
+          vec2 o = vUv + vec2(cos(a)*uRes.y/uRes.x, sin(a))*r;
+          s += texture2D(tex, o).rgb + uBloom*texture2D(b0, o).rgb*0.35; } c = s/29.0; }
       if (uFilm < 0.5) { gl_FragColor = vec4(toSRGB(clamp(c,0.0,1.0)), 1.0); return; }
       // exposure is fixed for the red units, not metered from the lamps
       vec3 raw = c*1.25;
@@ -309,10 +341,16 @@ export function createRenderer(canvas) {
       graded *= mix(vec3(1.0), vec3(1.10, 1.0, 0.84), smoothstep(0.35, 0.85, l)); // amber highlights
       graded = (graded - 0.45)*1.14 + 0.45;
       vec3 keepRed = clamp(mix(vec3(l), g, 1.15), 0.0, 1.0);
+      // less blue wash, deeper blacks, wider amber
+      vec3 warm = mix(vec3(l), graded, 0.55) * mix(vec3(0.9, 1.0, 1.04), vec3(1.14, 0.98, 0.76), smoothstep(0.2, 0.7, l));
+      warm = max(warm - 0.035, 0.0) * 1.04;
+      graded = mix(graded, warm, uNeutral);
       c = mix(graded, keepRed, red*0.9);
+      float violet = smoothstep(0.3, 0.6, (raw.b - raw.g) / max(raw.b, 1e-4)) * smoothstep(0.02, 0.15, raw.r - raw.g*0.7) * smoothstep(0.08, 0.3, raw.b);
+      c = mix(c, keepRed, violet*0.8*uNeutral);   // rivals stay readable
       c *= 1.0 - smoothstep(0.18, 0.62, dot(q*vec2(1.0,0.9),q*vec2(1.0,0.9)))*0.55;
       c += (h21(gl_FragCoord.xy + fract(uFrame*0.137)*431.0) - 0.5) * 0.045;
-      gl_FragColor = vec4(c, 1.0); }`, { tex: U(null), b0: U(bloom[0].texture), b1: U(bloom[1].texture), b2: U(bloom[2].texture), b3: U(bloom[3].texture), uVel: U(velRT.texture), uBloom: U(0), uFilm: U(0), uFrame: U(0), uRes: velU.uRes });
+      gl_FragColor = vec4(c, 1.0); }`, { tex: U(null), b0: U(bloom[0].texture), b1: U(bloom[1].texture), b2: U(bloom[2].texture), b3: U(bloom[3].texture), uVel: U(velRT.texture), uBloom: U(0), uFilm: U(0), uNeutral: U(0), uSoft: U(0), uFrame: U(0), uRes: velU.uRes });
 
   /* ---------- camera ---------- */
   const look = new THREE.Vector3(0, 0, 0.6), lookT = look.clone(), lookV = new THREE.Vector3();
@@ -325,6 +363,7 @@ export function createRenderer(canvas) {
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     dist = Math.max(10.4 / (t * camera.aspect), 16.2 / t);
     camera.far = dist + 70; camera.updateProjectionMatrix();
+    orbScale.value = H / (2 * t);
     sceneRT.setSize(W, H); velRT.setSize(W, H); blurRT.setSize(W, H); velU.uRes.value.set(W, H);
     reflRT.setSize(Math.ceil(W / 2), Math.ceil(H / 2));
     bloom.forEach((b, i) => b.setSize(Math.max(1, W >> (i + 1)), Math.max(1, H >> (i + 1))));
@@ -349,6 +388,12 @@ export function createRenderer(canvas) {
     glowMat.color.setScalar(night ? (n >= 6 ? 3.0 : 1) : 0.5);
     cones.visible = n >= 7; fog.density = n >= 7 ? 0.0075 : 0;
     rain.visible = splash.visible = n >= 8;
+    const on = k => n >= 9 && fixes >= k ? 1 : 0;
+    final.uniforms.uNeutral.value = on(1);
+    groundU.uStreak.value = on(2);
+    rainU.uFine.value = on(3);
+    orbs.visible = !!on(4);
+    final.uniforms.uSoft.value = on(5);
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
   }
 
@@ -430,6 +475,7 @@ export function createRenderer(canvas) {
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), v = new THREE.Vector3();
   return {
     resize, setLevel, frame, events, gl,
+    setFixes(k) { fixes = k; setLevel(level); },
     setShutter(x) { blur.uniforms.uShutter.value = x; },
     pick(px, py, w, h) { ray.setFromCamera({ x: px / w * 2 - 1, y: -(py / h) * 2 + 1 }, camera); return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, z: hit.z } : null; },
     project(x, y, z, w, h) { v.set(x, y, z).project(camera); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; },

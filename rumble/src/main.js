@@ -23,6 +23,7 @@ new ResizeObserver(resize).observe(stage); resize();
 
 function setLevel(n) { level = n; R.setLevel(n); $('level').textContent = `LEVEL ${n}`; $('levelName').textContent = LEVEL_NAMES[n]; }
 setLevel(level);
+if (q.has('fix')) R.setFixes(Number(q.get('fix')));
 if (q.has('noblur')) R.setShutter(0);
 $('level').onclick = () => setLevel((level + 1) % 10);
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; };
