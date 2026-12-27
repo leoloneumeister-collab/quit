@@ -16,12 +16,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="hero" id="body">
-  <nav aria-label="Main">
-    <a class="logo" href="#body">Clear Air</a>
-    <div class="links"><a href="#track">Track</a><a href="#family">Family</a><a href="#science">Science</a></div>
-    <button class="btn hot" id="crave" hidden>I have a craving</button>
-  </nav>
+<header class="top">
+  <a class="logo" href="#body">Clear Air</a>
+  <nav class="tabs" id="tabs" aria-label="Main"><a href="#body" data-tab="body"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M5 21v-6a7 7 0 0 1 14 0v6"/></svg>Body</a><a href="#track" data-tab="track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>Track</a><a href="#family" data-tab="family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/></svg>Family</a><a href="#learn" data-tab="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/></svg>Learn</a></nav>
+  <button class="btn hot" id="crave" hidden>I have a craving</button>
+</header>
+<section class="hero" data-view="body" aria-label="Your body">
   <div class="grid">
     <div class="left">
       <section id="view-setup" hidden>
@@ -37,10 +37,9 @@
         </form>
       </section>
       <section id="view-clock" hidden>
-        <p class="since" id="since"></p>
+        <p class="since"><span id="since"></span> <button class="x" id="d-edit">Edit</button></p>
         <h1 class="clock" id="clock" aria-live="off"></h1>
-        <h2 id="stage-t"></h2>
-        <p id="stage-d"></p>
+        <details class="stage-more"><summary id="stage-t"></summary><p id="stage-d"></p></details>
       </section>
       <section id="view-crave" hidden>
         <h1 id="cr-time" class="clock">10:00</h1>
@@ -55,12 +54,13 @@
         <h1 id="fam-title" class="clock"></h1>
         <h2 id="fam-stage"></h2>
         <p id="fam-stage-d"></p>
-        <a class="btn" href="#reply">Write a note</a>
+        <button class="btn" id="fam-write">Write a note</button>
       </section>
     </div>
     <div class="stage">
       <canvas id="scene" tabindex="0" role="img" aria-label="3D model of a body. Drag to turn it, tap an organ for details. All details are also in the list next to it."></canvas>
       <div id="chips"></div>
+      <button class="btn small" id="whole" hidden>Show whole body</button>
       <p id="nogl" hidden>3D is not available in this browser. Everything else still works.</p>
     </div>
     <aside class="organs" id="organs" aria-label="Recovery by organ"></aside>
@@ -69,155 +69,134 @@
     <div class="scrub-top"><label for="time" id="time-l">Drag to look ahead</label><button class="btn small" id="now" hidden>Back to now</button></div>
     <input type="range" id="time" min="0" max="1000" step="1" value="0">
     <div class="ticks" id="ticks" aria-hidden="true"></div>
-    <p class="note">The body is an illustration. It follows average timings from studies, not measurements of you.</p>
+    <p class="note">Illustration, based on study averages.</p>
   </div>
-</header>
+</section>
 
-<main id="own" hidden>
-  <section class="band sky">
-    <div class="in">
-      <div class="stats" id="stats"></div>
-      <h2>What happens next</h2>
-      <ol class="miles" id="miles" tabindex="0" aria-label="Milestones"></ol>
-    </div>
-  </section>
+<section class="band sky" data-view="body" data-own>
+  <div class="in">
+    <div class="stats" id="stats"></div>
+    <div class="next" id="next"></div>
+    <details class="acc"><summary>All milestones<small id="miles-n"></small></summary><ol class="miles" id="miles"></ol></details>
+  </div>
+</section>
 
-  <section class="band" id="track">
-    <div class="in">
-      <h2>Track it honestly</h2>
-      <p class="lead">A slip restarts the body clock, because your body really does get THC again. Your clear days stay counted.</p>
-      <div class="cols">
-        <form id="log" class="form card">
-          <fieldset class="seg wide"><legend>What happened?</legend>
-            <label><input type="radio" name="k" id="k-crave" value="crave" checked><span>Craving, didn't smoke</span></label>
-            <label><input type="radio" name="k" id="k-smoke" value="smoke"><span>I smoked</span></label>
-            <label><input type="radio" name="k" id="k-check" value="check"><span>Daily check-in</span></label>
-          </fieldset>
-          <label class="wide">When<input type="datetime-local" id="l-when"></label>
-          <label class="wide" data-for="smoke">How many joints<input type="number" id="l-n" min="0.25" max="50" step="0.25" value="1" inputmode="decimal"></label>
-          <label class="wide" data-for="crave">How strong was it? <output id="l-str-o"></output><input type="range" id="l-str" min="1" max="10" value="5"></label>
-          <label class="wide" data-for="smoke crave">What set it off<select id="l-trig"><option>Boredom</option><option>Stress</option><option>Can't sleep</option><option>Friends</option><option>After work</option><option>After eating</option><option>Sad or lonely</option><option>Party</option><option>Just habit</option><option>Other</option></select></label>
-          <label class="wide" data-for="check">Sleep last night <output id="c-sleep-o"></output><input type="range" id="c-sleep" min="1" max="5" value="3"></label>
-          <label class="wide" data-for="check">Mood <output id="c-mood-o"></output><input type="range" id="c-mood" min="1" max="5" value="3"></label>
-          <label class="wide" data-for="check">Breathing <output id="c-lung-o"></output><input type="range" id="c-lung" min="1" max="5" value="3"></label>
-          <button class="btn wide" type="submit" id="l-save">Save</button>
-        </form>
-        <div class="card">
-          <h3 id="heat-t">Your week by the hour</h3>
-          <div class="seg small"><label><input type="radio" name="hk" id="h-crave" value="crave" checked><span>Cravings</span></label><label><input type="radio" name="hk" id="h-smoke" value="smoke"><span>Smoked</span></label></div>
-          <div id="heat" class="heat"></div>
-          <p class="note" id="heat-d"></p>
-        </div>
-      </div>
-      <div class="cols">
-        <div class="card">
-          <h3>Withdrawal: where you are</h3>
-          <div class="chart" id="wd"></div>
-          <p class="note">Curve drawn from the start, peak and end days in <a data-p="budney"></a>. It shows a typical pattern, yours can differ. Dots are your own cravings.</p>
-        </div>
-        <div class="card">
-          <h3>How you actually feel</h3>
-          <div id="feel"></div>
-        </div>
-      </div>
-      <div class="card">
-        <h3>Your log</h3>
-        <ul class="log" id="list"></ul>
-        <button class="btn ghost small" id="more" hidden>Show all</button>
-      </div>
+<section class="band" data-view="track" data-own>
+  <div class="in two">
+    <form id="log" class="form card">
+      <h1 class="wide">Track</h1>
+      <fieldset class="seg wide"><legend>What happened?</legend>
+        <label><input type="radio" name="k" id="k-crave" value="crave" checked><span>Craving, didn't smoke</span></label>
+        <label><input type="radio" name="k" id="k-smoke" value="smoke"><span>I smoked</span></label>
+        <label><input type="radio" name="k" id="k-check" value="check"><span>Daily check-in</span></label>
+      </fieldset>
+      <label class="wide" data-for="smoke">How many joints<input type="number" id="l-n" min="0.25" max="50" step="0.25" value="1" inputmode="decimal"></label>
+      <label class="wide" data-for="crave">How strong was it? <output id="l-str-o"></output><input type="range" id="l-str" min="1" max="10" value="5"></label>
+      <label class="wide" data-for="smoke crave">What set it off<select id="l-trig"><option>Boredom</option><option>Stress</option><option>Can't sleep</option><option>Friends</option><option>After work</option><option>After eating</option><option>Sad or lonely</option><option>Party</option><option>Just habit</option><option>Other</option></select></label>
+      <label class="wide" data-for="check">Sleep last night <output id="c-sleep-o"></output><input type="range" id="c-sleep" min="1" max="5" value="3"></label>
+      <label class="wide" data-for="check">Mood <output id="c-mood-o"></output><input type="range" id="c-mood" min="1" max="5" value="3"></label>
+      <label class="wide" data-for="check">Breathing <output id="c-lung-o"></output><input type="range" id="c-lung" min="1" max="5" value="3"></label>
+      <details class="wide plain"><summary>It happened earlier</summary><label>When<input type="datetime-local" id="l-when"></label></details>
+      <button class="btn wide" type="submit" id="l-save">Save</button>
+      <p class="note wide" data-for="smoke">The body clock restarts, but your clear days stay counted.</p>
+    </form>
+    <div class="stack">
+      <details class="acc"><summary>Your log<small id="list-n"></small></summary>
+        <ul class="log" id="list"></ul><button class="btn ghost small" id="more" hidden>Show all</button></details>
+      <details class="acc"><summary>Your risky hours<small id="heat-n"></small></summary>
+        <div class="seg"><label><input type="radio" name="hk" id="h-crave" value="crave" checked><span>Cravings</span></label><label><input type="radio" name="hk" id="h-smoke" value="smoke"><span>Smoked</span></label></div>
+        <div id="heat" class="heat"></div><p class="note" id="heat-d"></p></details>
+      <details class="acc"><summary>Withdrawal<small id="wd-n"></small></summary>
+        <div class="chart" id="wd"></div>
+        <p class="note">Typical pattern from <a data-p="budney"></a>. Yours can differ. Blue dots are your own cravings.</p></details>
+      <details class="acc"><summary>How you feel<small id="feel-n"></small></summary><div id="feel"></div></details>
+      <details class="acc"><summary>Your data<small>Only on this device</small></summary>
+        <p>Clearing your browser data deletes everything here, so keep a backup.</p>
+        <div class="row"><button class="btn ghost small" id="d-out">Download backup</button><label class="btn ghost small" for="d-in">Restore backup<input type="file" id="d-in" accept=".json,application/json"></label><button class="btn ghost small" id="d-del">Delete everything</button></div></details>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="band ink" id="family">
-    <div class="in">
-      <h2>Let your family back you up</h2>
-      <p class="lead">Send them one link. They see your body clearing in 3D, get tips on what actually helps, and write you a note. Their notes come back to you as notifications and during cravings.</p>
-      <div class="cols three">
-        <div>
-          <h3>Invite them</h3>
-          <div class="form">
-            <label class="wide">Your first name<input type="text" id="f-name" maxlength="40" autocomplete="given-name"></label>
-            <label class="check wide"><input type="checkbox" id="f-share" checked>Let them see my day count</label>
-            <button class="btn wide" id="f-invite">Share family link</button>
-          </div>
-          <p class="note">The count keeps running on their side. If you slip, it only changes when you send a new link. You decide what they know.</p>
-        </div>
-        <div>
-          <h3>Notes for you</h3>
-          <ul class="notes" id="notes"></ul>
-          <form id="n-form" class="form">
-            <label class="wide">Add a note or paste their link<textarea id="n-text" rows="3" maxlength="3000" required></textarea></label>
-            <label class="wide">From<input type="text" id="n-from" maxlength="40" placeholder="Mum, Dad, my sister"></label>
-            <button class="btn ghost wide" type="submit" id="n-save">Add note</button>
-          </form>
-        </div>
-        <div>
-          <h3>Get notified</h3>
-          <div class="form">
-            <label class="wide">My risky hour<select id="f-hour"></select></label>
-            <button class="btn wide" id="f-cal">Add reminders to my calendar</button>
-            <button class="btn ghost wide" id="f-push">Turn on app notifications</button>
-          </div>
-          <p class="note">The calendar is the reliable one. It rings with a family note every day for 30 days, plus your milestones, even with this app closed. App notifications only arrive while the app is open.</p>
-          <h3>Tell them</h3>
-          <div class="row"><button class="btn ghost" id="f-good">Share my progress</button><button class="btn ghost" id="f-help">I'm struggling, call me</button></div>
-        </div>
-      </div>
+<section class="band ink" data-view="family" data-own>
+  <div class="in two">
+    <div class="intro">
+      <h1>Family</h1>
+      <p class="lead">Let the people you trust back you up.</p>
+      <button class="btn hot" id="f-help">I'm struggling, call me</button>
+      <button class="btn ghost" id="f-good">Share my progress</button>
     </div>
-  </section>
-</main>
+    <div class="stack">
+      <details class="acc" open><summary>Invite someone</summary>
+        <p>They see your body recover in 3D and can write you a note.</p>
+        <div class="form">
+          <label class="wide">Your first name<input type="text" id="f-name" maxlength="40" autocomplete="given-name"></label>
+          <label class="check wide"><input type="checkbox" id="f-share" checked>Let them see my day count</label>
+          <button class="btn wide" id="f-invite">Share family link</button>
+        </div>
+        <p class="note">If you slip, their count only changes when you send a new link. You decide what they know.</p></details>
+      <details class="acc"><summary>Notes for you<small id="notes-n"></small></summary>
+        <ul class="notes" id="notes"></ul>
+        <form id="n-form" class="form">
+          <label class="wide">Add a note or paste their link<textarea id="n-text" rows="3" maxlength="3000" required></textarea></label>
+          <label class="wide">From<input type="text" id="n-from" maxlength="40" placeholder="Mum, Dad, my sister"></label>
+          <button class="btn ghost wide" type="submit" id="n-save">Add note</button>
+        </form></details>
+      <details class="acc"><summary>Reminders<small id="hour-n"></small></summary>
+        <div class="form">
+          <label class="wide">My risky hour<select id="f-hour"></select></label>
+          <button class="btn wide" id="f-cal">Add reminders to my calendar</button>
+          <button class="btn ghost wide" id="f-push">Turn on app notifications</button>
+        </div>
+        <p class="note">The calendar rings every day for 30 days, even with this app closed. App notifications only arrive while it is open.</p></details>
+    </div>
+  </div>
+</section>
 
-<main id="fam" hidden>
-  <section class="band sky"><div class="in cols">
-    <div>
-      <h2>What helps, and what doesn't</h2>
-      <p>Bringing family into treatment cut substance use by about 6% more than going alone, across 16 trials (<a data-p="ariss"></a>). Support works. Policing is not support.</p>
-      <ul class="dos">
-        <li><b>Notice the good days.</b> "You were really present at dinner" beats "finally".</li>
-        <li><b>Expect a rough first two weeks.</b> Bad mood and bad sleep are withdrawal, not about you.</li>
-        <li><b>Offer something to do</b> at the hour they used to smoke.</li>
-        <li><b>If they slip, stay calm.</b> Ask what happened and what would help next time.</li>
-        <li><b>Skip the threats, checking and lectures.</b> They make it easier to hide than to stop.</li>
-      </ul>
-    </div>
+<section class="band sky" data-view="body" id="fam" hidden>
+  <div class="in two">
     <form id="reply" class="form card">
-      <h3 class="wide">Write a note they will see when it gets hard</h3>
+      <h2 class="wide">Write a note for the hard moments</h2>
       <label class="wide">Your name<input type="text" id="r-from" maxlength="40" required placeholder="Mum, Dad, Sam"></label>
-      <label class="wide">Your note<textarea id="r-text" rows="5" maxlength="400" required placeholder="I'm proud of you. Call me any time."></textarea></label>
+      <label class="wide">Your note<textarea id="r-text" rows="4" maxlength="400" required placeholder="I'm proud of you. Call me any time."></textarea></label>
       <button class="btn wide" type="submit" id="r-send">Send it back</button>
       <p class="note wide">This makes a link with your note inside. Send it to them and it lands in their app.</p>
     </form>
-  </div></section>
-</main>
+    <div class="stack">
+      <h2>How you can help</h2>
+      <details class="acc"><summary>Notice the good days</summary><p>"You were really present at dinner" beats "finally".</p></details>
+      <details class="acc"><summary>Expect a rough first two weeks</summary><p>Bad mood and bad sleep are withdrawal. It is not about you.</p></details>
+      <details class="acc"><summary>Offer something to do</summary><p>Best at the hour they used to smoke. A walk, a call, a game.</p></details>
+      <details class="acc"><summary>If they slip, stay calm</summary><p>Ask what happened and what would help next time.</p></details>
+      <details class="acc"><summary>Skip threats and lectures</summary><p>They make it easier to hide than to stop.</p></details>
+      <details class="acc"><summary>Does family support work?</summary><p>Yes, a bit. Bringing family into treatment cut substance use by about 6% more than going alone, across 16 trials. <a data-p="ariss"></a></p></details>
+    </div>
+  </div>
+</section>
 
-<section class="band" id="science">
+<section class="band" data-view="learn">
   <div class="in">
-    <h2>What weed does over time</h2>
-    <p class="lead">Real numbers with their weak spots. Scary exaggerations don't help anyone quit.</p>
-    <div class="risks" id="risks"></div>
-    <h2>What actually helps people stop</h2>
-    <div class="works" id="works"></div>
-    <details><summary>All studies used here</summary><ul id="papers"></ul></details>
+    <h1>Learn</h1>
+    <div class="two">
+      <div class="stack"><h2>What weed does over time</h2><div class="stack" id="risks"></div></div>
+      <div class="stack"><h2>What helps people stop</h2><div class="stack" id="works"></div>
+        <details class="acc"><summary>All studies used here</summary><ul class="papers" id="papers"></ul></details></div>
+    </div>
   </div>
 </section>
-
-<section class="band coral" id="help">
-  <div class="in cols">
-    <div><h2>When to talk to someone</h2>
-      <p>This app is not medical care. See a doctor if you use cannabis as medicine, if you also stop alcohol or sedatives (that withdrawal can be dangerous), if you can't sleep or eat for days, or if you keep vomiting.</p>
+<section class="band coral" data-view="learn" id="help">
+  <div class="in two">
+    <div class="intro"><h2>Talk to someone</h2>
       <p><b>Get help right away</b> if you hear or see things others don't, have chest pain, or think about hurting yourself. Call 112 in Europe, 911 in the US, 999 in the UK.</p></div>
-    <ul class="lines">
-      <li><b>Germany</b> Sucht &amp; Drogen Hotline <a href="tel:+491806313031">01806 313031</a>, TelefonSeelsorge <a href="tel:+498001110111">0800 1110111</a></li>
-      <li><b>US</b> SAMHSA <a href="tel:+18006624357">1-800-662-4357</a>, crisis line <a href="tel:988">988</a></li>
-      <li><b>UK</b> <a href="https://www.talktofrank.com" target="_blank" rel="noopener">talktofrank.com</a>, Samaritans <a href="tel:116123">116 123</a></li>
-      <li><b>Elsewhere</b> <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a></li>
-    </ul>
+    <div class="stack">
+      <details class="acc"><summary>Helplines</summary><ul class="lines">
+        <li><b>Germany</b> Sucht &amp; Drogen Hotline <a href="tel:+491806313031">01806 313031</a>, TelefonSeelsorge <a href="tel:+498001110111">0800 1110111</a></li>
+        <li><b>US</b> SAMHSA <a href="tel:+18006624357">1-800-662-4357</a>, crisis line <a href="tel:988">988</a></li>
+        <li><b>UK</b> <a href="https://www.talktofrank.com" target="_blank" rel="noopener">talktofrank.com</a>, Samaritans <a href="tel:116123">116 123</a></li>
+        <li><b>Elsewhere</b> <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a></li></ul></details>
+      <details class="acc"><summary>When to see a doctor</summary><p>This app is not medical care. See a doctor if you use cannabis as medicine, if you also stop alcohol or sedatives (that withdrawal can be dangerous), if you can't sleep or eat for days, or if you keep vomiting.</p></details>
+    </div>
   </div>
 </section>
-<footer class="band ink"><div class="in">
-  <p>Your data is saved only in this browser. Clearing browser data deletes it, so keep a backup.</p>
-  <div class="row" id="data-tools"><button class="btn ghost small" id="d-edit">Edit my start</button><button class="btn ghost small" id="d-out">Download backup</button><label class="btn ghost small" for="d-in">Restore backup<input type="file" id="d-in" accept=".json,application/json"></label><button class="btn ghost small" id="d-del">Delete everything</button></div>
-</div></footer>
 
 <dialog id="dlg"><p id="dlg-t"></p><textarea id="dlg-x" rows="4" readonly hidden aria-label="Text to copy"></textarea><div class="row" id="dlg-b"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>

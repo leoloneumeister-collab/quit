@@ -61,8 +61,22 @@ function route() {
     if (family) return setMode('family');
   }
   if (h.startsWith('#note=')) { const n = L.cleanNote(L.decode(h.slice(6))); history.replaceState(null, '', base()); if (n) offerNote(n); }
-  if (mode !== 'crave') setMode(S ? 'clock' : 'setup');
+  if (['body', 'track', 'family', 'learn'].includes(h.slice(1))) tab = h.slice(1); else if (h) tab = 'body';
+  if (mode !== 'crave') setMode(S ? 'clock' : 'setup'); else show();
 }
+// One tab at a time; a family guest sees the body, tips and help on a single page
+let tab = 'body';
+function show() {
+  const guest = mode === 'family'; if (guest || (!S && tab !== 'learn')) tab = 'body';
+  document.querySelectorAll('[data-view]').forEach(e => {
+    e.hidden = guest ? !(e.id === 'fam' || e.id === 'help' || e.classList.contains('hero')) : e.id === 'fam' || e.dataset.view !== tab || ('own' in e.dataset && (!S || mode === 'setup'));
+  });
+  $('tabs').hidden = guest;
+  document.querySelectorAll('#tabs a').forEach(l => { l.hidden = !S && /track|family/.test(l.dataset.tab); l.dataset.tab === tab ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'); });
+  document.body.dataset.tab = tab;
+}
+function go(t) { tab = t; if (location.hash !== '#' + t) history.pushState(null, '', '#' + t); show(); scrollTo(0, 0); }
+document.querySelectorAll('#tabs a,.logo').forEach(l => l.onclick = e => { e.preventDefault(); if (mode !== 'family') go(l.dataset.tab || 'body'); });
 let waiting = null;
 async function offerNote(n) {
   if (!S) { waiting = n; toast(`A note from ${n.from} is waiting. Set your start first and it will be added.`); return; }
@@ -71,8 +85,7 @@ async function offerNote(n) {
 function setMode(m) {
   mode = m;
   for (const v of ['setup', 'clock', 'crave', 'family']) $('view-' + v).hidden = v !== m;
-  $('own').hidden = !S || m === 'family' || m === 'setup'; $('fam').hidden = m !== 'family'; $('crave').hidden = !S || m !== 'clock'; $('data-tools').hidden = !S || m === 'family';
-  document.querySelector('.links').hidden = m === 'family' || !S;
+  $('crave').hidden = !S || m !== 'clock'; show();
   if (m === 'setup') fillSetup();
   if (m !== 'crave') body?.breathe(null);
   render();
@@ -83,15 +96,15 @@ const hoursNow = () => last() == null ? 0 : Math.max(0, (Date.now() - last()) / 
 const hoursShown = () => preview ?? hoursNow();
 
 // ---- Hero
-$('organs').innerHTML = ORGANS.map(o => `<button id="o-${o.id}" aria-expanded="false"><span>${o.name}</span><em></em><span class="bar"><i></i></span></button><div class="more" id="m-${o.id}" hidden><p>${o.what}</p><p><b>Keep in mind:</b> ${o.limit}</p><p class="src">${o.papers.map(src).join('<br>')}</p></div>`).join('');
+$('organs').innerHTML = ORGANS.map(o => `<button id="o-${o.id}" aria-expanded="false"><span>${o.name}</span><em></em><span class="bar"><i></i></span></button><div class="more" id="m-${o.id}" hidden><p>${o.brief}</p><details class="plain"><summary>Read the science</summary><p>${o.what}</p><p><b>Keep in mind:</b> ${o.limit}</p><p class="src">${o.papers.map(src).join('<br>')}</p></details></div>`).join('');
 const VIEW = { memory: 'brain', sleep: 'brain' };
 function pick(id) {
   open = open === id ? null : id;
   for (const o of ORGANS) { $('o-' + o.id).setAttribute('aria-expanded', o.id === open); $('m-' + o.id).hidden = o.id !== open; }
-  const f = open && (VIEW[open] || open); body?.focus(f);
+  const f = open && (VIEW[open] || open); body?.focus(f); $('whole').hidden = !f;
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === f));
 }
-ORGANS.forEach(o => $('o-' + o.id).onclick = () => pick(o.id));
+ORGANS.forEach(o => $('o-' + o.id).onclick = () => pick(o.id)); $('whole').onclick = () => pick(open); $('fam-write').onclick = () => { $('reply').scrollIntoView(); $('r-from').focus({ preventScroll: true }); };
 const CHIPS = { brain: 1, lungs: -1, heart: 1, thc: -1 };
 $('chips').innerHTML = Object.entries(CHIPS).map(([id, s]) => `<button class="chip ${s < 0 ? 'l' : ''}" data-id="${id}" aria-pressed="false" tabindex="-1" aria-hidden="true"><i></i><span>${ORGANS.find(o => o.id === id).short}</span></button>`).join('');
 const chips = [...document.querySelectorAll('.chip')]; chips.forEach(c => c.onclick = () => pick(c.dataset.id));
@@ -142,14 +155,14 @@ $('setup').onsubmit = e => {
   e.preventDefault(); const t = +new Date($('s-last').value); if (!Number.isFinite(t)) return;
   S = read({ ...(S || { log: [], notes: [], name: '', hour: 20 }), start: Math.min(t, Date.now()), freq: $('s-freq').value, perDay: +$('s-per').value, price: +$('s-price').value, cur: $('s-cur').value, why: $('s-why').value.trim() });
   S.seen = MILESTONES.filter(m => m.h <= (Date.now() - L.lastSmoke(S)) / HOUR).map(m => m.h);
-  save(); navigator.storage?.persist?.().catch(() => {}); preview = null; setMode('clock'); scrollTo(0, 0);
+  save(); navigator.storage?.persist?.().catch(() => {}); preview = null; setMode('clock'); go('body');
   if (waiting) { const n = waiting; waiting = null; offerNote(n); }
 };
 
 // ---- Craving mode: the lungs in the model lead the breathing
 let breathId = 0;
 $('crave').onclick = () => {
-  craveEnd = Date.now() + 600e3; preview = null; if (open) pick(open); setMode('crave'); body?.focus('lungs'); scrollTo({ top: 0 });
+  craveEnd = Date.now() + 600e3; preview = null; if (open) pick(open); setMode('crave'); go('body'); body?.focus('lungs'); scrollTo({ top: 0 });
   $('cr-why').textContent = S.why ? `You said: ${S.why}` : ''; const n = S.notes[Math.floor(Math.random() * S.notes.length)]; $('cr-note').textContent = n ? `${n.text}\n${n.from}` : '';
   const t0 = performance.now(); let phase = '';
   cancelAnimationFrame(breathId);
@@ -162,7 +175,7 @@ $('crave').onclick = () => {
 };
 const leaveCrave = () => { setMode('clock'); body?.focus(null); };
 $('cr-pass').onclick = () => { add({ k: 'crave', t: Date.now(), str: 5, trig: 'Other' }); leaveCrave(); toast('You got through it. Logged as a craving you beat.'); };
-$('cr-smoked').onclick = () => { leaveCrave(); $('k-smoke').checked = true; formKind(); $('track').scrollIntoView(); };
+$('cr-smoked').onclick = () => { leaveCrave(); $('k-smoke').checked = true; formKind(); go('track'); };
 const HELP = "I'm having a strong craving to smoke right now and I'm trying not to. Can you call me or write to me?";
 $('cr-call').onclick = $('f-help').onclick = () => share(HELP);
 
@@ -194,9 +207,11 @@ function heatmap() {
   const k = document.querySelector('[name=hk]:checked').value, g = L.heat(S.log, k), max = Math.max(1, ...g.flat()), c = k === 'smoke' ? '#e2452f' : '#1f7fa8'; let top = [0];
   $('heat').innerHTML = g.map((r, d) => `<span>${DAYS[d]}</span>` + r.map((n, h) => { if (n > top[0]) top = [n, d, h]; return `<i title="${DAYS[d]} ${h}:00, ${n}"${n ? ` style="background:color-mix(in oklab,${c} ${35 + 65 * n / max}%,#d5e6ee)"` : ''}></i>`; }).join('')).join('')
     + '<span></span>' + [0, 6, 12, 18].map(h => `<span style="grid-column:span 6">${h}:00</span>`).join('');
+  $('heat-n').textContent = top[0] > 1 ? `${DAYS[top[1]]} ${top[2]}:00` : 'No pattern yet';
   $('heat-d').textContent = top[0] === 1 ? 'No pattern yet. Keep logging and your risky hours will stand out.' : top[0] ? `Most ${k === 'smoke' ? 'smoking' : 'cravings'}: ${DAYS[top[1]]} between ${top[2]}:00 and ${top[2] + 1}:00 (${top[0]}). Plan something for that hour.` : `Nothing logged yet. After a week of ${k === 'smoke' ? 'smoking entries' : 'cravings'} you will see your risky hours here.`;
 }
 function withdrawal() {
+  const dn = hoursNow() / 24; $('wd-n').textContent = dn < 2 ? 'Building up' : dn <= 6 ? 'Hardest days' : dn <= 14 ? 'Fading' : 'Mostly over';
   const el = $('wd'), w = el.clientWidth; if (!w) return; const h = 210, l = 6, r = w - 6, b = h - 26, X = d => l + (r - l) * d / 30, Y = v => b - (b - 30) * v;
   const pts = Array.from({ length: 121 }, (_, i) => [X(i / 4), Y(L.withdrawalAt(i / 4))]), now = Math.min(30, hoursNow() / 24), t0 = last();
   const dots = S.log.filter(e => e.k === 'crave' && e.t >= t0 && e.t - t0 < 30 * L.DAY).map(e => `<circle cx="${X((e.t - t0) / L.DAY)}" cy="${Y((e.str || 5) / 10)}" r="4.5" fill="#1f7fa8" stroke="#eef7fb" stroke-width="2"/>`).join('');
@@ -210,6 +225,7 @@ function withdrawal() {
   el.onpointerleave = () => tip.hidden = true;
 }
 function feel() {
+  const k = S.log.filter(e => e.k === 'check').length; $('feel-n').textContent = k ? `${k} check-in${k === 1 ? '' : 's'}` : 'No check-ins yet';
   const c = S.log.filter(e => e.k === 'check').sort((a, b) => a.t - b.t).slice(-30);
   $('feel').innerHTML = c.length < 2 ? `<p>${c.length ? 'One check-in saved. Add another tomorrow and your trend appears here.' : 'Do a daily check-in and you will see your own sleep, mood and breathing change over time. Your own data beats any average from a study.'}</p>`
     : [['sleep', 'Sleep', 'c-sleep'], ['mood', 'Mood', 'c-mood'], ['lung', 'Breathing', 'c-lung']].map(([k, t, w]) => {
@@ -219,6 +235,7 @@ function feel() {
 }
 let all = false; $('more').onclick = () => { all = !all; list(); };
 function list() {
+  $('list-n').textContent = S.log.length ? `${S.log.length} ${S.log.length === 1 ? 'entry' : 'entries'}` : 'Empty';
   const s = [...S.log].sort((a, b) => b.t - a.t), ul = $('list'); ul.replaceChildren();
   if (!s.length) ul.innerHTML = '<li class="empty">Empty so far. Log your first craving, slip or check-in above.</li>';
   for (const e of all ? s : s.slice(0, 6)) {
@@ -232,16 +249,17 @@ function stats() {
   const now = Date.now(), d = L.dayStats(S, now), v = L.saved(S, now), beat = S.log.filter(e => e.k === 'crave').length;
   $('stats').innerHTML = [[`${d.clear}`, `clear days, best run ${d.best}`], [num(v.n), 'joints not smoked'], [`${esc(S.cur)} ${num(v.money)}`, 'not spent'], [beat, beat === 1 ? 'craving beaten' : 'cravings beaten']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
 }
-let mileKey = '';
 function miles() {
-  const h = hoursNow(), n = MILESTONES.findIndex(m => m.h > h);
-  $('miles').innerHTML = MILESTONES.map((m, i) => `<li class="${m.h <= h ? 'done' : i === n ? 'next' : ''}"><time>${L.human(m.h)}${m.h <= h ? ', done' : `, in ${L.human(m.h - h)}`}</time><b>${m.t}</b><span>${m.d}</span>${m.p ? src(m.p) : ''}</li>`).join('');
-  if (mileKey !== n + '') { mileKey = n + ''; const e = $('miles').children[n < 0 ? MILESTONES.length - 1 : n]; $('miles').scrollLeft = Math.max(0, e.offsetLeft - $('miles').offsetLeft - 224); }
+  const h = hoursNow(), n = MILESTONES.findIndex(m => m.h > h), x = MILESTONES[n], prev = n > 0 ? MILESTONES[n - 1].h : 0;
+  $('next').innerHTML = x ? `<span>Next, in ${L.human(x.h - h)}</span><b>${x.t}</b><p>${x.d}</p><span class="bar"><i style="width:${Math.max(3, 100 * (h - prev) / (x.h - prev))}%"></i></span>` : '<b>Every milestone reached</b><p>A year and counting. Be proud.</p>';
+  $('miles-n').textContent = `${n < 0 ? MILESTONES.length : n} of ${MILESTONES.length} reached`;
+  $('miles').innerHTML = MILESTONES.map(m => `<li class="${m.h <= h ? 'done' : ''}"><time>${L.human(m.h)}</time><div><b>${m.t}</b>${m.h <= h ? ' <em>Reached</em>' : ''}<p>${m.d}</p>${m.p ? `<span class="src">${src(m.p)}</span>` : ''}</div></li>`).join('');
 }
 
 // ---- Family
 $('f-hour').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
-$('f-hour').onchange = e => { S.hour = +e.target.value; save(); };
+$('f-hour').onchange = e => { S.hour = +e.target.value; save(); hourLabel(); };
+const hourLabel = () => $('hour-n').textContent = `${String(S.hour).padStart(2, '0')}:00`;
 $('f-name').onchange = e => { S.name = e.target.value.trim(); save(); };
 const famLink = () => `${base()}#family=${L.encode({ n: S.name, f: S.freq, ...($('f-share').checked && { t: L.lastSmoke(S) }) })}`;
 $('f-invite').onclick = () => { S.name = $('f-name').value.trim(); save(); share(`${S.name ? S.name + ' here. ' : ''}I'm quitting weed and I'd like you on my side. This shows how my body is recovering, and you can write me a note for the hard moments:`, famLink()); };
@@ -257,6 +275,7 @@ $('n-form').onsubmit = e => {
   S.notes.push(n); save(); $('n-form').reset(); render(); toast(`Note from ${n.from} saved.`);
 };
 function notes() {
+  $('notes-n').textContent = S.notes.length || 'None yet';
   const ul = $('notes'); ul.replaceChildren(); if (!S.notes.length) ul.innerHTML = '<li class="empty">No notes yet. Send the link and ask for one sentence you would want to read at 10 pm on a bad day.</li>';
   S.notes.forEach((n, i) => { const li = document.createElement('li'), p = document.createElement('p'), f = document.createElement('footer'), x = document.createElement('button'); p.textContent = n.text; f.append(n.from); x.className = 'x'; x.textContent = 'Remove';
     x.onclick = () => { S.notes.splice(i, 1); save(); render(); toast('Note removed.', () => { S.notes.splice(i, 0, n); save(); render(); }); }; f.append(x); li.append(p, f); ul.append(li); });
@@ -291,37 +310,38 @@ function due() {
 }
 
 // ---- Data tools
-$('d-edit').onclick = () => { setMode('setup'); scrollTo(0, 0); };
+$('d-edit').onclick = () => { setMode('setup'); go('body'); };
 $('d-out').onclick = () => download(`clear-air-${L.dayKey(Date.now())}.json`, JSON.stringify(S, null, 1), 'application/json');
 $('d-in').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let o = null; try { o = read(JSON.parse(await f.text())); } catch {}
   if (!o) return toast('That file is not a Clear Air backup.');
-  if (await ask(`Replace what is here with this backup? It has ${o.log.length} entries and ${o.notes.length} notes.`, [['Replace', true], ['Cancel', false]])) { S = o; save(); setMode('clock'); toast('Backup restored.'); }
+  if (await ask(`Replace what is here with this backup? It has ${o.log.length} entries and ${o.notes.length} notes.`, [['Replace', true], ['Cancel', false]])) { S = o; save(); setMode('clock'); go('body'); toast('Backup restored.'); }
 };
-$('d-del').onclick = async () => { if (await ask('Delete your clock, log and notes from this device? This cannot be undone.', [['Keep my data', false], ['Delete everything', true]])) { try { localStorage.removeItem(KEY); } catch {} S = null; setMode('setup'); scrollTo(0, 0); } };
+$('d-del').onclick = async () => { if (await ask('Delete your clock, log and notes from this device? This cannot be undone.', [['Keep my data', false], ['Delete everything', true]])) { try { localStorage.removeItem(KEY); } catch {} S = null; setMode('setup'); go('body'); } };
 
 // ---- Static content
-$('risks').innerHTML = RISKS.map(r => `<div><strong>${r.n}</strong><h3>${r.t}</h3><p>${r.d}</p><small>${r.c}</small><span class="src">${src(r.p)}</span></div>`).join('');
-$('works').innerHTML = WORKS.map(r => `<div><h3>${r.t}</h3><p>${r.d}</p><span class="src">${src(r.p)}</span></div>`).join('');
+$('risks').innerHTML = RISKS.map(r => `<details class="acc risk"><summary><strong>${r.n}</strong>${r.t}</summary><p>${r.d[0].toUpperCase() + r.d.slice(1)}</p><p class="note">${r.c}</p><span class="src">${src(r.p)}</span></details>`).join('');
+$('works').innerHTML = WORKS.map(r => `<details class="acc"><summary>${r.t}</summary><p>${r.d}</p><span class="src">${src(r.p)}</span></details>`).join('');
 $('papers').innerHTML = Object.keys(PAPERS).map(p => `<li>${src(p)}</li>`).join('');
 document.querySelectorAll('a[data-p]').forEach(a => a.outerHTML = src(a.dataset.p));
 
 function render() {
   hero(); if (!S || mode === 'family' || mode === 'setup') return;
-  stats(); miles(); heatmap(); withdrawal(); feel(); list(); notes(); pushLabel(); $('f-hour').value = S.hour; if (document.activeElement !== $('f-name')) $('f-name').value = S.name;
+  stats(); miles(); heatmap(); withdrawal(); feel(); list(); notes(); pushLabel(); $('f-hour').value = S.hour; hourLabel(); if (document.activeElement !== $('f-name')) $('f-name').value = S.name;
 }
 addEventListener('hashchange', () => { if (/^#(family|note)=/.test(location.hash)) route(); });
+addEventListener('popstate', () => { const t = location.hash.slice(1) || 'body'; if (mode !== 'family' && ['body', 'track', 'family', 'learn'].includes(t)) { tab = t; show(); scrollTo(0, 0); } });
 addEventListener('storage', e => { if (e.key === KEY && mode !== 'family') { try { S = read(JSON.parse(e.newValue)); } catch { S = null; } setMode(S ? 'clock' : 'setup'); } });
-const wo = new ResizeObserver(() => S && !$('own').hidden && withdrawal()); wo.observe($('wd'));
+const wo = new ResizeObserver(() => S && mode !== 'family' && mode !== 'setup' && withdrawal()); wo.observe($('wd'));
 route();
 setInterval(tickClock, 1000);
-setInterval(() => { if (preview == null) hero(); if (S && !$('own').hidden) { stats(); miles(); } due(); if (!whenEdited && document.activeElement !== $('l-when')) $('l-when').value = L.localInput(Date.now()); }, 30000);
+setInterval(() => { if (preview == null) hero(); if (S && mode !== 'family' && mode !== 'setup') { stats(); miles(); } due(); if (!whenEdited && document.activeElement !== $('l-when')) $('l-when').value = L.localInput(Date.now()); }, 30000);
 setTimeout(due, 2500);
 
 // 3D loads last so the numbers are never blocked by it
 import('./body3d.js').then(({ createBody }) => {
   body = createBody($('scene'), { reduced, onPick: id => pick(id && id !== open ? id : open) });
-  body.onFrame(() => { const w = $('scene').clientWidth; for (const c of chips) { const [x, y] = body.where(c.dataset.id), s = CHIPS[c.dataset.id], cw = c.offsetWidth; c.style.transform = `translate(${s > 0 ? Math.min(x, w - cw - 6) : Math.max(6, x - cw)}px,${y - 22}px)`; } });
+  body.onFrame(() => { const w = $('scene').clientWidth, sh = $('scene').clientHeight; for (const c of chips) { const [x, y] = body.where(c.dataset.id), s = CHIPS[c.dataset.id], cw = c.offsetWidth; c.style.visibility = y < 26 || y > sh - 40 || x < 0 || x > w ? 'hidden' : ''; c.style.transform = `translate(${s > 0 ? Math.min(x, w - cw - 6) : Math.max(6, x - cw)}px,${y - 22}px)`; } });
   hero(); if (mode === 'crave') body.focus('lungs');
 }).catch(e => { console.error(e); $('nogl').hidden = false; $('chips').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

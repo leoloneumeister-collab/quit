@@ -36,21 +36,27 @@ export const FREQ = {
 // Anchor points are [hours, 0..1]. Values between anchors are interpolated, not measured.
 export const ORGANS = [
   { id: 'thc', name: 'THC in your body', short: 'THC', pts: null, papers: ['goodwin', 'bergamaschi'],
+    brief: 'Leaves your body fat slowly, over days to weeks.',
     what: 'THC hides in body fat and leaks out slowly. In a monitored study, people had their last positive urine test after 4.3, 9.7 or 15.4 days on average, depending on how much they started with. Heavy daily users can take about 30 days.',
     limit: 'This is an estimate from your habit. Do not use it to predict a drug test.' },
   { id: 'brain', name: 'Brain receptors', short: 'Brain', pts: [[0, 0], [48, .55], [672, 1]], papers: ['dsouza', 'hirvonen'],
+    brief: 'The receptors THC sticks to recover within about 4 weeks.',
     what: 'Daily smoking makes the brain pull back its CB1 receptors, the ones THC sticks to. Brain scans found the gap to non-users was no longer detectable after 2 days, and levels were back to normal after about 4 weeks.',
     limit: 'Small scan studies: 11 people in one, 14 rescanned in the other.' },
   { id: 'memory', name: 'Memory', short: 'Memory', pts: [[0, 0], [168, .7], [720, 1]], papers: ['schuster'],
+    brief: 'Most of the gain shows up in the first week.',
     what: 'People aged 16 to 25 who stopped for a month got better at learning and recalling new things. Most of the gain came in the first week. The group that kept using did not improve.',
     limit: 'Attention did not change in that study, and it only tested young people.' },
   { id: 'heart', name: 'Heart strain', short: 'Heart', pts: [[0, 0], [1, .6], [24, 1]], papers: ['mittleman', 'jeffers'],
+    brief: 'The risky spike is mostly the first hour after smoking.',
     what: 'In the hour after smoking, the risk of a heart attack was 4.8 times the usual level, then fell quickly. For a young healthy person the starting risk is very low, but daily use is linked to more heart attacks and strokes.',
     limit: 'This bar covers the strain right after smoking only. Nobody has mapped the long-term recovery day by day.' },
   { id: 'lungs', name: 'Lungs', short: 'Lungs', pts: [[0, 0], [168, .08], [720, .25], [2160, .5], [8760, 1]], papers: ['hancox', 'tashkin'],
+    brief: 'Cough and phlegm ease off, but this one takes the longest.',
     what: 'People who quit or cut down ended up with cough, phlegm and wheeze at about the same rate as people who never smoked weed.',
     limit: 'Those studies checked in years apart, so the pace shown here is our guess. If you also smoke tobacco, this will be slower.' },
   { id: 'sleep', name: 'Sleep', short: 'Sleep', pts: [[0, .4], [48, .12], [336, .3], [672, .75], [1080, 1]], papers: ['bolla', 'cohenzion', 'hser'],
+    brief: 'Gets worse first, then better. Hang in there.',
     what: 'Sleep gets worse before it gets better. In heavy users it was still disturbed 14 days in. In teens followed for 28 days, most sleep problems eased within several weeks, and cutting down went together with better sleep.',
     limit: 'The dip is normal. It is one of the most common reasons people start again.' }
 ];

@@ -1,5 +1,5 @@
 // Offline support. Bump V whenever a file changes.
-const V = 'clear-air-1';
+const V = 'clear-air-2';
 const FILES = ['./', 'style.css', 'app.js', 'lib.js', 'science.js', 'body3d.js', 'vendor/three.module.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/gabarito-latin-wght-normal.woff2', 'fonts/gabarito-latin-ext-wght-normal.woff2', 'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
