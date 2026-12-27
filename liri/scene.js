@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // Card faces are painted on a canvas, so the site needs no image files to look finished.
-function face(title, colors, photo) {
+export function face(title, colors, photo, icon = '♡') {
   const cv = document.createElement('canvas');
   cv.width = 500; cv.height = 700;
   const g = cv.getContext('2d');
@@ -21,7 +21,7 @@ function face(title, colors, photo) {
       const s = Math.max(500 / img.width, 700 / img.height);
       g.drawImage(img, (500 - img.width * s) / 2, (700 - img.height * s) / 2, img.width * s, img.height * s);
     } else {
-      g.fillStyle = '#ffffffcc'; g.font = '220px Georgia'; g.textAlign = 'center'; g.fillText('♡', 250, 390);
+      g.fillStyle = '#ffffffcc'; g.font = '220px Georgia'; g.textAlign = 'center'; g.fillText(icon, 250, 390);
     }
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'italic 700 64px Georgia';
     g.shadowColor = '#0009'; g.shadowBlur = 16; g.fillText(title, 250, 630);
@@ -36,7 +36,7 @@ function face(title, colors, photo) {
 }
 
 // Holographic foil: rainbow bands that slide as the card turns.
-function foil(map) {
+export function foil(map) {
   return new THREE.ShaderMaterial({
     transparent: true, side: THREE.DoubleSide,
     uniforms: { map: { value: map }, time: { value: 0 } },
@@ -64,7 +64,7 @@ function foil(map) {
   });
 }
 
-function heartGeometry() {
+export function heartGeometry() {
   const s = new THREE.Shape();
   s.moveTo(0, -1);
   s.bezierCurveTo(-1.6, 0.1, -1.0, 1.3, 0, 0.45);

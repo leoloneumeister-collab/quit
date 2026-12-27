@@ -66,10 +66,28 @@ function render() {
   }));
 }
 
+// Loaded ahead of time so the first tap can start sound right away
+let show3d, revealing = false;
+import('./chest.js').then((m) => (show3d = m.show)).catch((e) => console.warn('chest animation off:', e));
+
+function reveal(card, options, fallback) {
+  if (!show3d) return toast(fallback);
+  revealing = true;
+  try { show3d(card, { ...options, onClose: () => (revealing = false) }); }
+  catch (e) { console.warn(e); revealing = false; document.querySelector('#reveal')?.setAttribute('hidden', ''); document.body.style.overflow = ''; toast(fallback); }
+}
+
+// Add ?preview to the address to watch each animation without winning anything
+if (new URLSearchParams(location.search).has('preview')) {
+  $('#previews').hidden = false;
+  $('#previews').append(...['Sweet', 'Rare', 'Legendary'].map((r) => el('button', { className: 'btn', textContent: `Watch ${r}`,
+    onclick: () => reveal(config.cards.find((c) => c.rarity === r), { preview: true }, 'Animation not available on this device') })));
+}
+
 // Chests are only ever free. Odds are printed on the page.
 function openChest() {
   load();
-  if (!save.chests) return;
+  if (!save.chests || revealing) return;
   save.chests--;
   const total = config.cards.reduce((n, c) => n + config.odds[c.rarity], 0);
   let roll = Math.random() * total;
@@ -77,9 +95,7 @@ function openChest() {
   const dupe = save.owned.includes(c.id);
   if (dupe) save.hearts += 50; else save.owned.push(c.id);
   store(); render();
-  const box = $('#chest');
-  box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
-  toast(dupe ? `${c.title} again, so you get ♥ 50` : `New card: ${c.title} (${c.rarity})`);
+  reveal(c, { dupe }, dupe ? `${c.title} again, so you get ♥ 50` : `New card: ${c.title} (${c.rarity})`);
 }
 
 function claimDaily() {
