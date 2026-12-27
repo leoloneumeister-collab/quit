@@ -44,3 +44,11 @@ If nobody buys in phase 3, a game will not fix it.
 
 ## 6. Tech (phase 2 onward)
 Next.js, Postgres with a coin ledger (append only), server-side balances, private file storage with expiring links, adult-friendly processor webhooks.
+
+## 7. Verotel (chosen)
+Code is ready in `api/` and switched off.
+1. She applies as the merchant, since she is the seller. Ask them to confirm the Basic account includes FlexPay.
+2. In the Verotel Control Center set the postback URL to `/api/postback` and copy shop ID and signature key.
+3. Add them in Vercel as `VEROTEL_SHOP_ID` and `VEROTEL_SIGNATURE_KEY`. Never in the code or chat.
+4. Still missing: buyer accounts, database, delivery, age verification, terms, imprint, privacy, refunds.
+5. Only when step 4 is done: set `VEROTEL_LIVE=1`.

@@ -14,6 +14,17 @@ const load = () => { try { Object.assign(save, JSON.parse(localStorage.getItem(K
 load();
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
+// Asks the server for a signed Verotel payment page
+async function buy(item) {
+  let data = {};
+  try {
+    const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item }) });
+    data = await r.json();
+  } catch {}
+  if (data.url) location.href = data.url;
+  else toast(data.error || 'Shop opens soon. Nothing was charged.');
+}
+
 let toastTimer;
 function toast(text) {
   const t = $('#toast');
@@ -59,7 +70,7 @@ function render() {
         if (save.hearts < c.hearts) return toast(`You need ${c.hearts - save.hearts} more hearts. Play or open a chest.`);
         save.hearts -= c.hearts; save.owned.push(c.id); store(); render(); toast(`${c.title} is yours`);
       } }),
-      el('button', { className: 'btn', textContent: `Buy ${euro(c.price)}`, onclick: () => toast('Shop opens soon. Nothing was charged.') }),
+      el('button', { className: 'btn', textContent: `Buy ${euro(c.price)}`, onclick: () => buy(c.id) }),
     );
     tilt(card);
     return card;
@@ -180,7 +191,7 @@ $('#bundles').replaceChildren(...config.bundles.map((b) => {
     el('ul', {}, ...b.items.map(([name, p]) => el('li', { textContent: `${name} · ${euro(p)}` }))),
     el('p', {}, el('s', { textContent: euro(full) }), el('strong', { textContent: ` ${euro(price)}` })),
     el('p', { textContent: `${price} Liri Dollars` }),
-    el('button', { className: 'btn solid', textContent: 'Coming soon', onclick: () => toast('Shop opens soon. Nothing was charged.') }),
+    el('button', { className: 'btn solid', textContent: `Buy ${euro(price)}`, onclick: () => buy(b.id) }),
   );
 }));
 

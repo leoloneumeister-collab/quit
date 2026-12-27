@@ -40,9 +40,9 @@ export default {
 
   // Example bundles. items: [name, price in Liri Dollars]
   bundles: [
-    { title: 'Starter Set', discount: 0.15, items: [['Cat Ears card', 200], ['Maid Café card', 200]] },
-    { title: 'Cosplay Night', discount: 0.25, items: [['Three rare cards', 1500], ['Behind the scenes set', 800]] },
-    { title: 'Full Wardrobe', discount: 0.35, items: [['All six cards', 3100], ['Three photo sets', 2400], ['Video set', 1500]] },
+    { id: 'starter', title: 'Starter Set', discount: 0.15, items: [['Cat Ears card', 200], ['Maid Café card', 200]] },
+    { id: 'cosplay', title: 'Cosplay Night', discount: 0.25, items: [['Three rare cards', 1500], ['Behind the scenes set', 800]] },
+    { id: 'wardrobe', title: 'Full Wardrobe', discount: 0.35, items: [['All six cards', 3100], ['Three photo sets', 2400], ['Video set', 1500]] },
   ],
 
   // Fixed rate, shown next to every price. No bonus tiers that blur the real cost.
