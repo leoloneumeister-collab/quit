@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="rating" content="adult">
+  <title>Liri</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="locked">
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="panel">
+      <h2 id="gate-title">18+ only</h2>
+      <p>This page belongs to an adult creator. Are you 18 or older?</p>
+      <button id="yes" class="btn solid">Yes, I'm 18+</button>
+      <a class="btn" href="https://www.wikipedia.org">No, take me out</a>
+    </div>
+  </div>
+
+  <main>
+    <section class="hero">
+      <h1 data-name>Liri</h1>
+      <p id="tagline"></p>
+      <nav id="links"></nav>
+      <span class="hint">scroll</span>
+    </section>
+
+    <section>
+      <h2>About me</h2>
+      <p id="about" class="wide"></p>
+      <div id="gallery" class="grid"></div>
+    </section>
+
+    <section>
+      <h2>Collect me</h2>
+      <p class="wide">Cards you keep. You see exactly which one you get and what it costs. Shop opens soon.</p>
+      <div id="cards" class="grid cards"></div>
+    </section>
+
+    <section>
+      <h2>Liri Dollars</h2>
+      <p class="wide">Coming soon. <span id="rate"></span> Free daily gift for members, no streaks to lose.</p>
+    </section>
+
+    <footer>
+      <span>18+ only. © <span id="year"></span> <span data-name></span></span>
+      <span id="legal"></span>
+    </footer>
+  </main>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
