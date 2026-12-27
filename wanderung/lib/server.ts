@@ -14,7 +14,7 @@ const hex = (s: string) => sha(s).toString("hex");
 export const fehler = (text: string, status: number) => Response.json({ fehler: text }, { status });
 export const kurz = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 
-export function codeStimmt(eingabe: unknown, env: "WANDER_CODE" | "ADMIN_CODE") {
+export function codeStimmt(eingabe: unknown, env: "WANDER_CODE" | "ADMIN_CODE" | "CHEF_CODE") {
   const soll = process.env[env];
   if (!soll || typeof eingabe !== "string") return false;
   return timingSafeEqual(sha(eingabe.trim().toLowerCase()), sha(soll.toLowerCase()));
@@ -95,12 +95,12 @@ export async function linkEinloesen(schluessel: string): Promise<string | undefi
   return rows[0]?.nutzer;
 }
 
-export type Nutzer = { id: string; email: string; name: string; rolle: "wanderer" | "orga"; passwort: string };
+export type Nutzer = { id: string; email: string; name: string; rolle: "wanderer" | "orga"; chef: boolean; passwort: string };
 export async function angemeldet(): Promise<Nutzer | null> {
   const s = (await cookies()).get(COOKIE)?.value;
   if (!s) return null;
   const { rows } = await db.query(
-    "select n.id, n.email, n.name, n.rolle, n.passwort from sitzung s join nutzer n on n.id = s.nutzer where s.schluessel = $1 and s.ablauf > now()",
+    "select n.id, n.email, n.name, n.rolle, n.chef, n.passwort from sitzung s join nutzer n on n.id = s.nutzer where s.schluessel = $1 and s.ablauf > now()",
     [hex(s)],
   );
   return rows[0] ?? null;
@@ -109,13 +109,14 @@ export async function angemeldet(): Promise<Nutzer | null> {
 export async function ichDaten(): Promise<Ich | null> {
   const n = await angemeldet();
   if (!n) return null;
+  await db.query("update nutzer set zuletzt = now() where id = $1 and (zuletzt is null or zuletzt < now() - interval '5 minutes')", [n.id]);
   const [p, s, f] = await Promise.all([
     db.query("select bild, to_char(erstellt at time zone 'Europe/Berlin', 'DD.MM.YYYY') as seit from nutzer where id = $1", [n.id]),
     db.query("select jahr, bestaetigt is not null as ok, (bestaetigt is not null and not gesehen) as neu from stempel where nutzer = $1 order by jahr", [n.id]),
     db.query("select id from foto where nutzer = $1", [n.id]),
   ]);
   return {
-    name: n.name, email: n.email, orga: n.rolle === "orga", bild: p.rows[0].bild ?? "", seit: p.rows[0].seit,
+    name: n.name, email: n.email, orga: n.rolle === "orga", chef: n.chef, bild: p.rows[0].bild ?? "", seit: p.rows[0].seit,
     stempel: s.rows, fotos: f.rows.map((x) => x.id),
   };
 }

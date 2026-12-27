@@ -9,6 +9,8 @@ Fotoseite für die jährliche Rauhnacht-Wanderung rund um Bamberg. Next.js, thre
 - Die Startfotos zeigen Personen und sind deshalb nicht im Repo. Nach dem Klonen: `npm run bilder -- https://<adresse>`
 
 Umgebungsvariablen: `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `WANDER_CODE` (Konto anlegen, steckt im Link als `?code=`),
-`ADMIN_CODE` (schaltet ein Konto für die Organisation frei).
+`ADMIN_CODE` (schaltet ein Konto für die Organisation frei), `CHEF_CODE` (schaltet `/admin` frei).
+
+Zählung: `lib/spur.ts` (Browser), `app/api/spur` (Server), Auswertung unter `/admin`. Ohne Cookies, die IP wird nur mit täglich gelöschtem Salz gehasht.
 
 Veröffentlichen: `npx vercel deploy --prod`

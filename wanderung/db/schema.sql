@@ -45,3 +45,36 @@ create table if not exists fehlversuch (
   zeit timestamptz not null default now()
 );
 create index if not exists fehlversuch_wer on fehlversuch (wer, zeit);
+
+-- Nur der Betreiber sieht /admin
+alter table nutzer add column if not exists chef boolean not null default false;
+alter table nutzer add column if not exists zuletzt timestamptz;
+
+-- Zählung ohne Cookies: "besucher" ist ein Hash mit täglich neuem Salz, keine IP
+create table if not exists tagessalz (tag date primary key, salz text not null);
+create table if not exists besuch (
+  id uuid primary key,
+  besucher text not null,
+  beginn timestamptz not null default now(),
+  zuletzt timestamptz not null default now(),
+  sekunden int not null default 0,
+  station int not null default 0,
+  geraet text not null,
+  system text not null,
+  browser text not null,
+  herkunft text not null default '',
+  angemeldet boolean not null default false,
+  fps int,
+  ohne3d boolean not null default false
+);
+create index if not exists besuch_beginn on besuch (beginn);
+create index if not exists besuch_besucher on besuch (besucher);
+create table if not exists ereignis (
+  id bigint generated always as identity primary key,
+  besuch uuid not null references besuch on delete cascade,
+  art text not null,
+  wert text not null default '',
+  zeit timestamptz not null default now()
+);
+create index if not exists ereignis_besuch on ereignis (besuch);
+create index if not exists ereignis_art on ereignis (art, zeit);

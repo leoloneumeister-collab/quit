@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STARTFOTOS, TOUREN, WEG, type Foto, type Ich } from "@/lib/daten";
 import { api } from "@/lib/browser";
+import { spur, spurStarten, spurStation } from "@/lib/spur";
 import Galerie, { Gross } from "./Galerie";
 import Hochladen from "./Hochladen";
 import Konto, { type Modus } from "./Konto";
@@ -36,6 +37,15 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
     document.querySelectorAll(".auf").forEach((x) => io.observe(x));
     return () => io.disconnect();
   }, []);
+
+  useEffect(spurStarten, []);
+  // Wer nur vorbeiscrollt, war nicht dort: erst nach gut einer Sekunde zählen
+  useEffect(() => {
+    const t = setTimeout(() => spurStation(halt + 1), 1200);
+    return () => clearTimeout(t);
+  }, [halt]);
+  useEffect(() => { if (konto) spur("konto"); }, [konto]);
+  useEffect(() => { if (offen) spur("hochladen"); }, [offen]);
 
   // Beim Zurückkehren in die App nach neuen Stempeln schauen
   const drin = !!ich;
@@ -110,6 +120,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
         <p>
           Diese Seite ist für uns gedacht und wird Suchmaschinen nicht angezeigt. Wer den Link hat, kann die Fotos sehen.
           Du willst auf einem Bild nicht zu sehen sein? Sag der Organisation Bescheid, dann kommt es weg.
+          Wir zählen anonym mit, was genutzt wird: ohne Cookies und ohne deine IP-Adresse zu speichern.
         </p>
       </footer>
 

@@ -2,6 +2,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { TOUREN, type Foto, type Ich } from "@/lib/daten";
+import { spur } from "@/lib/spur";
 import { api, lesen, neigen } from "@/lib/browser";
 
 type Props = {
@@ -83,7 +84,7 @@ export function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ic
   const darf = !foto.fest && (ich?.orga || ich?.fotos.includes(foto.id) || !!schluessel);
 
   useEffect(() => { ref.current?.showModal(); }, []);
-  useEffect(() => { setFrage(false); setMeldung(""); }, [foto.id]);
+  useEffect(() => { setFrage(false); setMeldung(""); spur("foto", foto.id); }, [foto.id]);
 
   async function loeschen(e: React.FormEvent) {
     e.preventDefault();

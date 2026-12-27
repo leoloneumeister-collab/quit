@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Foto } from "@/lib/daten";
+import { spurBilder, spurOhne3d } from "@/lib/spur";
 import { ABSTAND, ERSTE, FEUER_Z, baueStationen } from "./Stationen";
 
 /** Fester Zufall, damit der Wald bei jedem Besuch gleich aussieht. */
@@ -141,6 +142,7 @@ export default function Wald({ beiHalt, pause, hochgeladen }: { beiHalt: (i: num
       renderer = new THREE.WebGLRenderer({ antialias: !klein, powerPreference: "high-performance" });
     } catch {
       el.dataset.ohne3d = "1";
+      spurOhne3d();
       return;
     }
     let schaerfe = Math.min(devicePixelRatio, klein ? 1.5 : 1.75);
@@ -476,6 +478,7 @@ export default function Wald({ beiHalt, pause, hochgeladen }: { beiHalt: (i: num
       if (!ruht && roh < 250) {
         summe += roh;
         if (++anzahl === 40) {
+          spurBilder(40000 / summe);
           if (summe / anzahl > 21 && gebremst < 3 && schaerfe > 0.8) {
             gebremst++;
             schaerfe = Math.max(0.8, schaerfe * 0.8);

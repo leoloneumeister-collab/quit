@@ -54,6 +54,7 @@ export type Ich = {
   name: string;
   email: string;
   orga: boolean;
+  chef: boolean;
   bild: string;
   seit: string;
   stempel: { jahr: number; ok: boolean; neu: boolean }[];

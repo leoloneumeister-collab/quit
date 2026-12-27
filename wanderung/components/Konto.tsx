@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Ich } from "@/lib/daten";
 import { api, lesen } from "@/lib/browser";
@@ -97,6 +98,7 @@ export default function Konto({ start, ich, setIch, zu, danach }: {
       {modus === "konto" && ich && (
         <div className="stapelweise">
           <p><b>{ich.name}</b><br />{ich.email}{ich.orga && <><br />Du gehörst zur Organisation.</>}</p>
+          {ich.chef && <Link className="knopf" href="/admin">Zum Dashboard</Link>}
           <form onSubmit={(e) => senden(e, "POST", { aktion: "abmelden" })}><button className="knopf leise" disabled={laeuft}>Abmelden</button></form>
           {!ich.orga && bereich !== "orga" && <button className="textlink" onClick={() => { setBereich("orga"); setMeldung(""); }}>Ich gehöre zur Organisation</button>}
           {!ich.orga && bereich === "orga" && (
