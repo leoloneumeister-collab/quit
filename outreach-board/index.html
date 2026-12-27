@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outreach Board</title>
+<meta name="claude:search" content="A private Kanban board for tracking sales outreach. Each card holds contact details, notes and a ready-to-copy message in German or English. Cards move from To check to Won.">
+<style>
+:root{--bg:#f7f3f6;--col:#eee6ec;--card:#fff;--ink:#2b0a26;--mute:#7b6577;--pink:#d6246e;--line:#e0d3dc}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#181116;--col:#221820;--card:#2e222b;--ink:#f6ecf3;--mute:#b49dae;--pink:#ff6aa9;--line:#44333f}}
+:root[data-theme=dark]{--bg:#181116;--col:#221820;--card:#2e222b;--ink:#f6ecf3;--mute:#b49dae;--pink:#ff6aa9;--line:#44333f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+h1{font-size:1.25rem;margin:0 auto 0 0}
+button,.btn,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px}
+button,.btn{cursor:pointer;text-decoration:none;display:inline-block;font-weight:600}
+.main{background:var(--pink);border-color:var(--pink);color:#fff}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+#warn{margin:0 16px 10px;padding:10px 12px;border-left:4px solid var(--pink);background:var(--card);border-radius:8px;font-size:.88rem}
+#board{display:flex;gap:12px;overflow-x:auto;padding:0 16px 24px;align-items:flex-start}
+.col{flex:0 0 280px;background:var(--col);border-radius:14px;padding:10px;min-height:220px}
+.col.over{outline:2px dashed var(--pink)}
+.col h2{font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;margin:2px 4px 10px;display:flex;justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 4px 0 var(--line)}
+.card h3{margin:0;font-size:1.05rem}
+.card p{margin:4px 0;color:var(--mute);font-size:.85rem}
+.tag{display:inline-block;font-size:.72rem;font-weight:700;border-radius:99px;padding:2px 8px;border:1px solid var(--line);margin:0 4px 4px 0}
+.tag.A{background:var(--pink);border-color:var(--pink);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.row>*{padding:6px 9px;font-size:.82rem}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);width:min(600px,94vw);max-height:92vh;padding:16px}
+dialog::backdrop{background:#0009}
+label{display:block;font-size:.8rem;color:var(--mute);margin-top:10px}
+label input,label select,label textarea{display:block;width:100%;margin-top:3px;color:var(--ink)}
+textarea{resize:vertical}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;display:none;z-index:9}
+dialog #toast{position:sticky;display:block;transform:none;left:0;text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Outreach Board</h1>
+  <select id="filter" aria-label="Filter by priority"><option value="">All priorities</option><option value="A">A: start here</option><option value="B">B: later</option><option value="C">C: long shot</option></select>
+  <button id="add" class="main">Add person</button>
+  <button id="backup">Copy backup</button>
+</header>
+<div id="warn">Cold ads by DM or email need consent in Germany (§ 7 UWG). One personal message at a time, never in bulk. If they say no, move them to <b>No</b> and stop.</div>
+<div id="board"><p>Loading your board…</p></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script type="module">
+const COLS = [['check','To check'],['ready','Ready to send'],['sent','Sent'],['replied','Replied'],['photos','Photos + price'],['won','Won'],['no','No']];
+const DEMO = 'https://creator-demo-leolo.vercel.app/?for=';
+const $ = (s, el = document) => el.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; };
+const leads = new Map();
+let db = null, loaded = false;
+
+const toast = (t) => {
+  const box = $('#toast'), dlg = $('#dlg');
+  (dlg.open ? dlg : document.body).append(box);
+  box.textContent = t; box.style.display = 'block';
+  clearTimeout(box.t); box.t = setTimeout(() => (box.style.display = 'none'), 2500);
+};
+const demo = (l) => DEMO + encodeURIComponent(l.first || l.name.split(' ')[0]);
+function message(l) {
+  const first = l.first || l.name.split(' ')[0], detail = (l.detail || '').trim();
+  if (l.lang === 'en') return `Hi ${first} 👋 I'm Leo, a web developer in Berlin.${detail ? ' ' + detail : ''}\n\nI built a little demo with your name in 3D: ${demo(l)}\nCollectible cards, a mini game and chests that open with sound. It's only a concept, no photos of you and nothing for sale.\n\nIf you like it, you send the pictures, we agree on a price, then I build your real site. My work: https://leoloneumeister.com\n\nIf it's not for you, just say no and I won't write again.`;
+  return `Hi ${first} 👋 ich bin Leo, Webentwickler aus Berlin.${detail ? ' ' + detail : ''}\n\nIch habe eine kleine Demo mit deinem Namen in 3D gebaut: ${demo(l)}\nMit Sammelkarten, Mini-Spiel und Truhen, die sich mit Sound öffnen. Nur ein Konzept, ohne Fotos von dir, und es wird nichts verkauft.\n\nGefällt es dir, schickst du mir deine Bilder, wir klären den Preis und dann baue ich deine echte Seite. Meine Arbeit: https://leoloneumeister.com\n\nWenn das nichts für dich ist, sag kurz Nein, dann schreibe ich nicht nochmal.`;
+}
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(what + ' copied'); }
+  catch { const t = el('textarea', { value: text, rows: 8, style: 'width:100%' }); ($('#dlg').open ? $('#dlg') : $('#warn')).append(t); t.select(); toast('Press Ctrl/Cmd + C to copy'); }
+}
+async function save(l) {
+  leads.set(l.id, l);
+  const { id, ...data } = l;
+  try {
+    if (db) await db.doc('leads/' + id).set(data);
+    else localStorage.setItem('leads', JSON.stringify([...leads.values()]));
+  } catch { toast('Not saved. Copy a backup and reload.'); }
+  render();
+}
+const move = (l, status) => save({ ...l, status, moved: new Date().toISOString().slice(0, 10) });
+
+function render() {
+  const f = $('#filter').value;
+  const board = $('#board'), x = board.scrollLeft;
+  board.replaceChildren(...COLS.map(([key, title]) => {
+    const list = [...leads.values()].filter((l) => l.status === key && (!f || l.prio === f))
+      .sort((a, b) => (a.prio + a.name).localeCompare(b.prio + b.name));
+    const col = el('section', { className: 'col' }, el('h2', {}, el('span', { textContent: title }), el('span', { textContent: list.length })), ...list.map(card));
+    col.ondragover = (e) => { e.preventDefault(); col.classList.add('over'); };
+    col.ondragleave = () => col.classList.remove('over');
+    col.ondrop = (e) => { e.preventDefault(); const l = leads.get(e.dataTransfer.getData('text')); if (l) move(l, key); };
+    return col;
+  }));
+  board.scrollLeft = x;
+}
+function card(l) {
+  const c = el('article', { className: 'card', draggable: true },
+    el('span', { className: 'tag ' + l.prio, textContent: 'Priority ' + l.prio }),
+    l.email ? el('span', { className: 'tag', textContent: 'has email' }) : null,
+    el('h3', { textContent: l.name }),
+    l.niche ? el('p', { textContent: l.niche }) : null,
+    l.reach ? el('p', { textContent: l.reach }) : null,
+    l.note ? el('p', { textContent: l.note }) : null,
+    el('div', { className: 'row' },
+      el('button', { className: 'main', textContent: 'Copy message', onclick: () => copy(message(l), 'Message') }),
+      el('button', { textContent: 'Open', onclick: () => open(l.id) })));
+  c.ondragstart = (e) => e.dataTransfer.setData('text', l.id);
+  return c;
+}
+function open(id) {
+  const d = $('#dlg');
+  let l = leads.get(id);
+  const preview = el('textarea', { rows: 12, readOnly: true });
+  const links = el('div', { className: 'row' });
+  const refresh = () => {
+    preview.value = message(l);
+    const q = (s) => 'https://www.google.com/search?q=' + encodeURIComponent(s);
+    const handle = (l.instagram || '').replace(/^@/, '').trim();
+    const link = (textContent, href) => el('a', { className: 'btn', textContent, href, target: '_blank', rel: 'noopener' });
+    links.replaceChildren(
+      el('button', { className: 'main', textContent: 'Copy message', onclick: () => copy(preview.value, 'Message') }),
+      el('button', { textContent: 'Copy demo link', onclick: () => copy(demo(l), 'Link') }),
+      link('Instagram', handle ? 'https://www.instagram.com/' + encodeURIComponent(handle) + '/' : q(l.name + ' instagram')),
+      link('Find business contact', q(l.name + ' Management Kontakt Impressum')),
+      l.email ? link('Open email draft', 'mailto:' + encodeURIComponent(l.email).replace('%40', '@') + '?subject=' + encodeURIComponent((l.lang === 'en' ? 'A 3D demo with your name' : 'Eine 3D-Demo mit deinem Namen')) + '&body=' + encodeURIComponent(preview.value)) : null,
+      el('button', { textContent: 'Mark as sent', onclick: () => { l = { ...l, status: 'sent', moved: new Date().toISOString().slice(0, 10) }; save(l); d.close(); } }));
+  };
+  const field = (key, label, input = el('input')) => {
+    input.value = l[key] || '';
+    input.onchange = () => { l = { ...l, [key]: input.value }; save(l); refresh(); };
+    return el('label', { textContent: label }, input);
+  };
+  const select = (key, label, opts) => field(key, label, el('select', {}, ...opts.map(([value, textContent]) => el('option', { value, textContent }))));
+  const del = el('button', { textContent: 'Delete', onclick: async () => {
+    if (del.textContent === 'Delete') { del.textContent = 'Tap again to delete'; return; }
+    leads.delete(id); d.close();
+    try { if (db) await db.doc('leads/' + id).delete(); else localStorage.setItem('leads', JSON.stringify([...leads.values()])); } catch { toast('Delete failed'); }
+    render();
+  } });
+  d.replaceChildren(
+    el('div', { className: 'row' }, el('strong', { textContent: l.name, style: 'margin-right:auto' }), el('button', { textContent: 'Close', onclick: () => d.close() })),
+    field('name', 'Name'), field('first', 'Name shown in the demo and greeting'),
+    select('status', 'Column', COLS), select('prio', 'Priority', [['A', 'A: start here'], ['B', 'B: later'], ['C', 'C: long shot']]),
+    select('lang', 'Language', [['de', 'German'], ['en', 'English']]),
+    field('detail', 'One real detail from their page (a full sentence, goes into the message)'),
+    field('instagram', 'Instagram handle'), field('email', 'Business email (only one they published)', el('input', { type: 'email' })),
+    field('note', 'Notes', el('textarea', { rows: 3 })),
+    el('label', { textContent: 'Message' }, preview), links, el('div', { className: 'row' }, del));
+  refresh();
+  d.showModal();
+}
+$('#filter').onchange = render;
+$('#add').onclick = async () => {
+  if (!loaded) return toast('Still loading');
+  const l = { id: 'p' + Date.now(), name: 'New person', first: '', status: 'check', prio: 'A', lang: 'de' };
+  await save(l); open(l.id);
+};
+$('#backup').onclick = () => copy(JSON.stringify([...leads.values()], null, 1), 'Backup');
+
+function local() {
+  try { JSON.parse(localStorage.getItem('leads') || '[]').forEach((l) => leads.set(l.id, l)); } catch {}
+  loaded = true; render();
+  toast('No shared storage here. Changes stay in this browser.');
+}
+try { db = await window.claude?.use('db'); } catch {}
+if (!db) local();
+else db.collection('leads').onSnapshot((snap) => {
+  leads.clear();
+  snap.docs.forEach((doc) => leads.set(doc.id, { ...doc.data(), id: doc.id }));
+  loaded = true; render();
+}, () => { $('#board').textContent = 'Could not load your board. Reload the page.'; });
+</script>
+</body>
+</html>
