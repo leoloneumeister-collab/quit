@@ -4,7 +4,7 @@ const config: NextConfig = {
   turbopack: { root: __dirname },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }],
-    // Wenige Größen: hält die Zahl der Bildumwandlungen im kostenlosen Vercel-Tarif klein.
+    // Wenige Größen: weniger Bildumwandlungen. Die 420 nutzt auch das Lagerfeuer (components/Stationen.ts).
     deviceSizes: [828],
     imageSizes: [420],
     minimumCacheTTL: 2678400,

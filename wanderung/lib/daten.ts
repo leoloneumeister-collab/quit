@@ -20,6 +20,7 @@ export const TOUREN = [
 ];
 
 // Reihenfolge = Reihenfolge am Weg im 3D-Wald. weg: false zeigt das Bild nur in der Galerie.
+// Wie ein Bild am Weg gezeigt wird, steht in components/Stationen.ts (eine Bauart pro Datei).
 export const START = [
   { datei: "turm", text: "Nebel über den Feldern", w: 1659, h: 2212 },
   { datei: "fels", text: "Rein in den Wald, am Fels vorbei", w: 1659, h: 2212 },
@@ -30,7 +31,7 @@ export const START = [
   { datei: "figur", text: "Wer winkt denn da?", w: 1200, h: 1600 },
   { datei: "laub", text: "Quer durchs nasse Laub", w: 1659, h: 2212 },
   { datei: "fackeln", text: "Es wird dunkel. Fackeln an!", w: 1659, h: 2212 },
-  { datei: "fackelkreis", text: "Und im Feuerschein nach Hause", w: 1659, h: 2212 },
+  { datei: "fackelkreis", text: "Und im Feuerschein nach Hause", w: 1659, h: 2212, weg: false },
   { datei: "oben", text: "Oben angekommen", w: 1659, h: 2212, weg: false },
   { datei: "bank", text: "Pause, die Zweite", w: 1659, h: 2212, weg: false },
   { datei: "stufe", text: "Pause, die Dritte", w: 1659, h: 2212, weg: false },

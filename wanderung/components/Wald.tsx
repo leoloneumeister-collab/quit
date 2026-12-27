@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { WEG } from "@/lib/daten";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Foto } from "@/lib/daten";
+import { ABSTAND, ERSTE, FEUER_Z, baueStationen } from "./Stationen";
 
 /** Fester Zufall, damit der Wald bei jedem Besuch gleich aussieht. */
 function zufall(seed: number) {
@@ -15,6 +16,28 @@ function zufall(seed: number) {
 }
 
 const LAENGE = 118;
+/** Weg der Kamera in Metern: bis kurz vors Feuer */
+const TITEL = 4.5, STRECKE = 92.8, REST = 1.4;
+const GESAMT = TITEL + STRECKE + REST;
+/** Vor jeder Station wird der Schritt langsamer, dazwischen schneller */
+const verweilen = (z: number) => {
+  const u = (ERSTE + 4.6 - z) / ABSTAND;
+  return u < -0.5 || u > 8.5 ? z : z + (ABSTAND * 0.62 * Math.sin(u * Math.PI * 2)) / (Math.PI * 2);
+};
+
+/** Graustufen-Kachel, wird mit den Bodenfarben multipliziert */
+function kachel(b: number, h: number, wx: number, wy: number, malen: (c: CanvasRenderingContext2D) => void) {
+  const k = document.createElement("canvas");
+  k.width = b;
+  k.height = h;
+  malen(k.getContext("2d")!);
+  const t = new THREE.CanvasTexture(k);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(wx, wy);
+  t.anisotropy = 4;
+  return t;
+}
 const wegX = (z: number) => Math.sin(z * 0.062) * 4.2 + Math.sin(z * 0.021 + 1) * 3;
 const hoehe = (x: number, z: number) => {
   const d = Math.abs(x - wegX(z));
@@ -44,8 +67,20 @@ function baum(r: () => number) {
   return mergeGeometries(teile)!;
 }
 
+/** Ein Blatt mit Mittelfalte statt eines Papierschnipsels */
+function blatt() {
+  const g = new THREE.BufferGeometry();
+  const a = [-0.11, 0, 0], e = [0.11, 0, 0.02], l = [-0.01, 0.055, 0.03], u = [-0.01, -0.055, 0.03];
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...a, ...e, ...l, ...a, ...u, ...e], 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 function fels(r: () => number) {
-  const g = new THREE.IcosahedronGeometry(1, 3);
+  const roh = new THREE.IcosahedronGeometry(1, 4);
+  roh.deleteAttribute("uv");
+  roh.deleteAttribute("normal");
+  const g = mergeVertices(roh);
   const p = g.attributes.position;
   const a = r() * 9;
   const farben = new Float32Array(p.count * 3);
@@ -55,8 +90,9 @@ function fels(r: () => number) {
     const s = 1 + Math.sin(v.x * 3 + a) * 0.13 + Math.sin(v.y * 9 + a) * 0.06 + Math.cos(v.z * 4 + a) * 0.12;
     v.multiplyScalar(s);
     p.setXYZ(i, v.x, v.y, v.z);
-    const moos = THREE.MathUtils.smoothstep(v.y + Math.sin(v.x * 6 + v.z * 5) * 0.18, 0.15, 0.6);
-    const c = new THREE.Color("#77787a").lerp(new THREE.Color("#66801f"), moos);
+    const moos = THREE.MathUtils.smoothstep(v.y + Math.sin(v.x * 6 + v.z * 5) * 0.18 + Math.sin(v.x * 17 + v.z * 13) * 0.12, 0.2, 0.75);
+    const c = new THREE.Color("#77787a").lerp(new THREE.Color("#5c6e2b"), moos);
+    c.multiplyScalar(0.72 + r() * 0.42);
     c.toArray(farben, i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(farben, 3));
@@ -87,13 +123,14 @@ function verteilen(ziel: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material
   }
 }
 
-export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void; pause: boolean }) {
+export default function Wald({ beiHalt, pause, hochgeladen }: { beiHalt: (i: number) => void; pause: boolean; hochgeladen: Foto[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const melden = useRef(beiHalt);
   melden.current = beiHalt;
   const weckenRef = useRef(() => {});
   const pausiert = useRef(pause);
   pausiert.current = pause;
+  const fotos = useRef(hochgeladen);
 
   useEffect(() => {
     const el = ref.current!;
@@ -141,13 +178,35 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
     }
     boden.setAttribute("color", new THREE.BufferAttribute(bf, 3));
     boden.computeVertexNormals();
-    szene.add(new THREE.Mesh(boden, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    const laubT = kachel(512, 512, 30, (LAENGE + 70) / 3, (c) => {
+      c.fillStyle = "#8f8f8f";
+      c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 1500; i++) {
+        const x = r() * 512, y = r() * 512, g = 7 + r() * 13, w = r() * 7, t = 95 + r() * 160;
+        // Über den Rand gemalte Blätter auf der anderen Seite wiederholen, sonst sieht man die Naht
+        for (const [dx, dy] of [[0, 0], [x < 20 ? 512 : -512, 0], [0, y < 20 ? 512 : -512]]) {
+          if (x + dx < -20 || x + dx > 532 || y + dy < -20 || y + dy > 532) continue;
+          c.save();
+          c.translate(x + dx, y + dy);
+          c.rotate(w);
+          c.fillStyle = `rgb(${t},${t * 0.96},${t * 0.92})`;
+          c.beginPath();
+          c.moveTo(-g, 0); c.quadraticCurveTo(0, -g * 0.75, g, 0); c.quadraticCurveTo(0, g * 0.75, -g, 0);
+          c.fill();
+          c.strokeStyle = "#0004";
+          c.stroke();
+          c.beginPath(); c.moveTo(-g, 0); c.lineTo(g, 0); c.stroke();
+          c.restore();
+        }
+      }
+    });
+    szene.add(new THREE.Mesh(boden, new THREE.MeshLambertMaterial({ vertexColors: true, map: laubT })));
 
     const o = new THREE.Object3D();
     const farbe = new THREE.Color();
 
     // Laub am Boden
-    const blattG = new THREE.PlaneGeometry(0.17, 0.11);
+    const blattG = blatt();
     const blaetter: { matrix: THREE.Matrix4; farbe: THREE.Color }[] = [];
     const nBlatt = klein ? 3200 : 8000;
     const laubfarben = ["#8a4029", "#a85a33", "#5f2f27", "#b8743f", "#74382b"];
@@ -164,7 +223,16 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
     verteilen(szene, blattG, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), blaetter);
 
     // Bäume
-    const rinde = new THREE.MeshLambertMaterial({ color: "#4a443f" });
+    const rinde = new THREE.MeshLambertMaterial({ color: "#7d7269", map: kachel(128, 256, 2, 4, (c) => {
+      c.fillStyle = "#909090";
+      c.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 420; i++) {
+        const t = 40 + r() * 170;
+        c.fillStyle = `rgba(${t},${t},${t * 0.95},.5)`;
+        c.fillRect(r() * 128, r() * 256 - 20, 1 + r() * 4, 10 + r() * 50);
+      }
+      for (let i = 0; i < 26; i++) { c.fillStyle = "#c8d0b855"; c.beginPath(); c.ellipse(r() * 128, r() * 256, 3 + r() * 9, 2 + r() * 7, 0, 0, 7); c.fill(); }
+    }) });
     const jeSorte = klein ? 48 : 85;
     for (let s = 0; s < 4; s++) {
       const plaetze: { matrix: THREE.Matrix4 }[] = [];
@@ -202,75 +270,8 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
       verteilen(szene, form, felsM, plaetze);
     }
 
-    // Fotos hängen an Ästen am Wegrand
     const holz = new THREE.MeshLambertMaterial({ color: "#5b4636" });
     const papier = new THREE.MeshBasicMaterial({ color: "#e9e6df" });
-    const schnur = new THREE.MeshBasicMaterial({ color: "#c9bfae" });
-    const fotoM: THREE.MeshBasicMaterial[] = [];
-    const abstand = (LAENGE - 22) / WEG.length;
-    const halte = WEG.map((bild, i) => {
-      const z = -9 - i * abstand;
-      const seite = i % 2 ? 1 : -1;
-      const x = wegX(z) + seite * (klein ? 1.6 : 2.5);
-      const y = hoehe(x, z);
-      const gruppe = new THREE.Group();
-      gruppe.position.set(x, y, z);
-      gruppe.rotation.y = -seite * 0.42;
-      const pfosten = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 3.6, 6), holz);
-      pfosten.position.set(seite * 1.05, 1.7, 0);
-      pfosten.rotation.z = seite * 0.04;
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 2.3, 5), holz);
-      arm.rotation.z = Math.PI / 2 - seite * 0.05;
-      arm.position.set(seite * 0.08, 3.3, 0);
-      const haenger = new THREE.Group();
-      haenger.position.y = 3.3;
-      const h = 2.05, w = (h * bild.w) / bild.h;
-      const rahmen = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.025), papier);
-      rahmen.position.y = -0.38 - h / 2;
-      const mat = new THREE.MeshBasicMaterial({ color: "#8d8d8d" });
-      fotoM.push(mat);
-      const foto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-      foto.position.set(0, rahmen.position.y, 0.015);
-      for (const sx of [-1, 1]) {
-        const s = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 3), schnur);
-        s.position.set((sx * w) / 2.6, -0.16, 0);
-        haenger.add(s);
-      }
-      haenger.add(rahmen, foto);
-      gruppe.add(pfosten, arm, haenger);
-      szene.add(gruppe);
-      return { z, haenger, blick: new THREE.Vector3(x, y + 1.95, z) };
-    });
-
-    // Fotos laden, kurz bevor man hinkommt. Dekodiert wird abseits des Hauptfadens.
-    let zerstoert = false;
-    const geholt = new Set<number>();
-    const holen = async (i: number) => {
-      if (geholt.has(i) || !WEG[i]) return;
-      geholt.add(i);
-      try {
-        const antwort = await fetch(`/bilder/klein/${WEG[i].datei}.webp`);
-        if (!antwort.ok) throw new Error(String(antwort.status));
-        const px = klein ? 640 : 1024;
-        const b = await createImageBitmap(await antwort.blob(), {
-          imageOrientation: "flipY", resizeHeight: px, resizeWidth: Math.round((px * WEG[i].w) / WEG[i].h), resizeQuality: "high",
-        });
-        if (zerstoert) return b.close();
-        const t = new THREE.Texture(b);
-        t.flipY = false;
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 4;
-        t.needsUpdate = true;
-        renderer.initTexture(t);
-        fotoM[i].map = t;
-        fotoM[i].color.set("#ffffff");
-        fotoM[i].needsUpdate = true;
-        wach();
-      } catch (e) {
-        geholt.delete(i);
-        console.warn("Foto im Wald nicht geladen", WEG[i].datei, e);
-      }
-    };
 
     // Fackeln
     const zeit = { value: 0 }, glut = { value: 0 };
@@ -296,11 +297,89 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
           gl_FragColor=vec4(c*glut*smoothstep(1.,.7,length(u)),1.); }`,
     });
     const flammeG = new THREE.PlaneGeometry(1.7, 1.7);
+
+    // Weicher Fleck für Dunst, Lichtschein und Mond
+    const dunst = kachel(128, 128, 1, 1, (c) => {
+      const v = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      v.addColorStop(0, "#ffff"); v.addColorStop(0.35, "#fff8"); v.addColorStop(0.7, "#fff2"); v.addColorStop(1, "#fff0");
+      c.fillStyle = v;
+      c.fillRect(0, 0, 128, 128);
+    });
+    const halte = baueStationen({ szene, r, klein, wegX, hoehe, fels, holz, papier, rinde, felsM, flammeM, dunst, hochgeladen: fotos.current });
+
+    // Fotos laden, kurz bevor man hinkommt. Dekodiert wird abseits des Hauptfadens.
+    let zerstoert = false;
+    const geholt = new Set<number>();
+    const texturen: THREE.Texture[] = [];
+    const holen = (i: number) => {
+      if (geholt.has(i) || !halte[i]) return;
+      geholt.add(i);
+      for (const f of halte[i].bilder) {
+        (async () => {
+          const antwort = await fetch(f.url);
+          if (!antwort.ok) throw new Error(String(antwort.status));
+          const b = await createImageBitmap(await antwort.blob(), {
+            imageOrientation: "flipY", resizeHeight: f.px, resizeWidth: Math.round((f.px * f.w) / f.h), resizeQuality: "high",
+          });
+          if (zerstoert) return b.close();
+          const t = new THREE.Texture(b);
+          t.flipY = false;
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.anisotropy = 4;
+          t.needsUpdate = true;
+          renderer.initTexture(t);
+          texturen.push(t);
+          f.mat.map = t;
+          f.mat.color.set("#fff");
+          f.mat.needsUpdate = true;
+          wach();
+        })().catch((e) => console.warn("Foto im Wald nicht geladen", f.url, e));
+      }
+    };
+
+    // Nebelbänke zwischen den Stämmen
+    const nebelM = new THREE.MeshBasicMaterial({ map: dunst, transparent: true, depthWrite: false, opacity: 0.4, fog: false });
+    const baenke = Array.from({ length: klein ? 5 : 9 }, (_, i) => {
+      const n = new THREE.Mesh(new THREE.PlaneGeometry(26, 5), nebelM);
+      n.position.y = 1.2 + (i % 3) * 0.5;
+      szene.add(n);
+      return { n, ab: 11 + i * (klein ? 5 : 3.6), seite: i % 2 ? 1 : -1 };
+    });
+
+    // Mond und Sterne ziehen mit der Kamera mit
+    const nachthimmel = new THREE.Group();
+    const mondT = kachel(128, 128, 1, 1, (c) => {
+      c.beginPath(); c.arc(64, 64, 60, 0, 7); c.clip();
+      c.fillStyle = "#f2ead2"; c.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 16; i++) { c.fillStyle = "#b9b2a044"; c.beginPath(); c.arc(r() * 128, r() * 128, 4 + r() * 16, 0, 7); c.fill(); }
+    });
+    const mondM = new THREE.SpriteMaterial({ map: mondT, transparent: true, fog: false, depthWrite: false });
+    const hofM = new THREE.SpriteMaterial({ map: dunst, color: "#9db4d6", transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mond = new THREE.Sprite(mondM), hof = new THREE.Sprite(hofM);
+    mond.scale.setScalar(3.4);
+    hof.scale.setScalar(15);
+    mond.position.set(5.5, 20, -40);
+    hof.position.set(5.5, 20, -40.5);
+    const sp = new Float32Array(180 * 3);
+    for (let i = 0; i < 180; i++) {
+      const w = (r() - 0.5) * 2.4, hoch = 0.18 + r() * 0.9;
+      sp.set([Math.sin(w) * Math.cos(hoch) * 46, Math.sin(hoch) * 46, -Math.cos(w) * Math.cos(hoch) * 46], i * 3);
+    }
+    const sterneG = new THREE.BufferGeometry();
+    sterneG.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+    const sterneM = new THREE.PointsMaterial({ size: 1.7 * schaerfe, sizeAttenuation: false, color: "#dfe8ff", transparent: true, fog: false, depthWrite: false });
+    const sterne = new THREE.Points(sterneG, sterneM);
+    sterne.frustumCulled = false;
+    nachthimmel.add(sterne, hof, mond);
+    nachthimmel.children.forEach((n) => { n.renderOrder = -1; });
+    szene.add(nachthimmel);
+
     const fackeln: THREE.Vector3[] = [];
     for (let i = 0; i < 17; i++) {
       const z = -LAENGE * 0.42 - i * 4.3;
       const seite = i % 2 ? -1 : 1;
       const x = wegX(z) + seite * (3.1 + r() * 0.5);
+      if (halte.some((h) => Math.abs(h.z - z) < 2.2 && Math.sign(h.blick.x - wegX(h.z)) === seite)) continue;
       const y = hoehe(x, z);
       const stab = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 1.7, 5), holz);
       stab.position.set(x, y + 0.8, z);
@@ -311,6 +390,7 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
       szene.add(stab, fl);
       fackeln.push(new THREE.Vector3(x, y + 1.95, z));
     }
+    fackeln.push(new THREE.Vector3(wegX(FEUER_Z), hoehe(wegX(FEUER_Z), FEUER_Z) + 1.1, FEUER_Z + 0.6));
     const lichter = (klein ? [0, 1] : [0, 1, 2, 3]).map(() => {
       const l = new THREE.PointLight("#ff8126", 0, 15, 1.5);
       szene.add(l);
@@ -366,10 +446,10 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
 
     const fortschritt = () => {
       const y = scrollY;
-      const amWeg = THREE.MathUtils.clamp((y + mass.h * 0.9 - mass.weg) / mass.lang, 0, 1);
-      const rest = THREE.MathUtils.clamp((y + mass.h - mass.weg - mass.lang) / 5000, 0, 1);
+      const amWeg = THREE.MathUtils.clamp((y - mass.weg) / Math.max(1, mass.lang - mass.h), 0, 1);
+      const rest = THREE.MathUtils.clamp((y + mass.h - mass.weg - mass.lang) / 3000, 0, 1);
       // Der Titelbereich zählt mit: schon beim ersten Scrollen geht es los.
-      return THREE.MathUtils.clamp(y / Math.max(1, mass.weg), 0, 1) * 0.04 + amWeg * 0.84 + rest * 0.12;
+      return (THREE.MathUtils.clamp(y / Math.max(1, mass.weg), 0, 1) * TITEL + amWeg * STRECKE + rest * REST) / GESAMT;
     };
     // Hinter Galerie und Pass ist der Wald fast verdeckt: dort steht das Bild still.
     const zuSehen = () => !document.hidden && !pausiert.current
@@ -408,17 +488,17 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
       if (!ruhig) zeit.value += dt;
       const t = zeit.value;
 
-      const dunkel = THREE.MathUtils.smoothstep(p, 0.42, 0.78);
+      const dunkel = THREE.MathUtils.smoothstep(p, 0.5, 0.86);
       luft.copy(tag).lerp(daemmer, Math.min(1, dunkel * 2)).lerp(nacht, Math.max(0, dunkel * 2 - 1));
       nebel.color.copy(luft);
       nebel.density = 0.045 - dunkel * 0.008;
       himmel.intensity = 2.6 - dunkel * 2.15;
       himmel.color.set("#dfe8f5").lerp(farbe.set("#6b8ab5"), dunkel);
       sonne.intensity = 1.1 * (1 - dunkel);
-      glut.value = THREE.MathUtils.smoothstep(p, 0.45, 0.62);
+      glut.value = THREE.MathUtils.smoothstep(p, 0.53, 0.7);
       papier.color.set("#e9e6df").lerp(farbe.set("#b98b62"), dunkel * 0.75);
 
-      const z = 4 - p * (LAENGE - 4);
+      const z = verweilen(4 - p * GESAMT);
       const x = wegX(z);
       maus.sx += (maus.x - maus.sx) * 0.05;
       maus.sy += (maus.y - maus.sy) * 0.05;
@@ -430,16 +510,31 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
       let aktiv = -1, naehe = 0;
       halte.forEach((h, i) => {
         const d = z - h.z;
-        const g = THREE.MathUtils.smoothstep(d, klein ? 2.4 : 1.6, klein ? 3.6 : 3) * (1 - THREE.MathUtils.smoothstep(d, 5.5, 9.5));
+        h.gruppe.visible = d > -3 && d < 26;
+        if (h.gruppe.visible) h.bewegen(d, t);
+        const g = THREE.MathUtils.smoothstep(d, h.nah, h.nah + 1.2) * (1 - THREE.MathUtils.smoothstep(d, h.fern, h.fern + 3.6));
         if (g > naehe) { naehe = g; blick.copy(h.blick); aktiv = i; }
-        h.haenger.rotation.z = ruhig ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.028;
-        h.haenger.rotation.x = ruhig ? 0 : Math.sin(t * 0.8 + i) * 0.035;
-        
       });
-      ziel.lerp(blick, naehe * (klein ? 0.88 : 0.62));
+      ziel.lerp(blick, naehe * (klein ? 0.9 : 0.66));
       kamera.lookAt(ziel);
-      const naechstes = halte.findIndex((h) => h.z < z - 2);
+      const naechstes = halte.findIndex((h) => h.z < z - 1);
       if (naechstes >= 0) for (let i = 0; i < 3; i++) holen(naechstes + i);
+
+      nebelM.color.copy(luft).lerp(farbe.set("#ffffff"), 0.25 * (1 - dunkel));
+      nebelM.opacity = 0.42 - dunkel * 0.24;
+      baenke.forEach((b, i) => {
+        // Jede Bank wandert mit und setzt sich vorn wieder an
+        const lang = baenke.length * (klein ? 5 : 3.6);
+        const vor = 9 + ((((b.ab + z) % lang) + lang) % lang);
+        b.n.position.z = z - vor;
+        b.n.position.x = wegX(z - vor) + b.seite * 9 + Math.sin(t * 0.12 + i * 2) * 2;
+        b.n.scale.setScalar(THREE.MathUtils.smoothstep(vor, 9, 12));
+      });
+      nachthimmel.position.copy(kamera.position);
+      nachthimmel.visible = dunkel > 0.02;
+      sterneM.opacity = dunkel * 0.85;
+      mondM.opacity = THREE.MathUtils.smoothstep(dunkel, 0.2, 0.9);
+      hofM.opacity = mondM.opacity * 0.35;
       if (naehe < 0.25) aktiv = -1;
       if (aktiv !== halt) melden.current((halt = aktiv));
 
@@ -464,7 +559,7 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
         partG.attributes.position.needsUpdate = true;
       }
       renderer.render(szene, kamera);
-      if (process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).wald = { ...renderer.info.render, schaerfe };
+      if (process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).wald = { ...renderer.info.render, schaerfe, z, halt, texturen: texturen.length };
     };
     const wach = () => {
       if (!bereit || bild || !zuSehen()) return;
@@ -496,12 +591,12 @@ export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void;
       removeEventListener("pointermove", zeiger);
       document.removeEventListener("visibilitychange", wach);
       szene.traverse((m) => {
-        if (m instanceof THREE.Mesh || m instanceof THREE.Points) {
+        if (m instanceof THREE.Mesh || m instanceof THREE.Points || m instanceof THREE.Sprite) {
           m.geometry.dispose();
-          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x: THREE.Material) => x.dispose());
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x: THREE.MeshBasicMaterial) => { x.map?.dispose(); x.alphaMap?.dispose(); x.dispose(); });
         }
       });
-      fotoM.forEach((m) => { (m.map?.image as ImageBitmap | undefined)?.close?.(); m.map?.dispose(); });
+      texturen.forEach((t) => { (t.image as ImageBitmap).close?.(); t.dispose(); });
       punktT.dispose();
       renderer.dispose();
       renderer.domElement.remove();

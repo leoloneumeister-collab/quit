@@ -73,7 +73,7 @@ export default function Galerie({ fotos, ich, jahr, setJahr, hochladen, entfernt
   );
 }
 
-function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ich | null; zu: () => void; weiter: (d: number) => void; entfernt: (id: string) => void }) {
+export function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ich | null; zu: () => void; weiter: (d: number) => void; entfernt: (id: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const wisch = useRef(0);
   const [frage, setFrage] = useState(false);

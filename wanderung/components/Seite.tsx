@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STARTFOTOS, TOUREN, WEG, type Foto, type Ich } from "@/lib/daten";
 import { api } from "@/lib/browser";
-import Galerie from "./Galerie";
+import Galerie, { Gross } from "./Galerie";
 import Hochladen from "./Hochladen";
 import Konto, { type Modus } from "./Konto";
 import Orga from "./Orga";
@@ -19,6 +19,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
   const [jahr, setJahr] = useState(TOUREN[0].jahr);
   const [ich, setIch] = useState(start);
   const [konto, setKonto] = useState<{ modus: Modus; danach?: string } | null>(null);
+  const [amWeg, setAmWeg] = useState<number | null>(null);
   const [orga, setOrga] = useState(false);
   const [offen, setOffen] = useState<Auftrag | null>(null);
   const wartet = useRef<Auftrag | null>(null);
@@ -64,7 +65,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
 
   return (
     <>
-      <Wald beiHalt={setHalt} pause={!!(konto || orga || offen)} />
+      <Wald beiHalt={setHalt} pause={!!(konto || orga || offen) || amWeg !== null} hochgeladen={hochgeladen.filter((f) => f.typ === "foto")} />
       <header className="titel">
         <h1><span>Rauhnacht</span><span>Wandern</span></h1>
         <p className="unter">Einmal im Jahr, immer rund um Bamberg. Am 27. Dezember 2026 waren wir 60 Leute.</p>
@@ -84,9 +85,13 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
       <main>
         <section id="weg" aria-label="Der Weg in Bildern">
           <div className="schild-halter">
-            <div className={`schild ${halt >= 0 ? "zeigt" : ""}`} key={halt} aria-hidden="true">
-              {halt >= 0 && <><b>Tour {heute.jahr}:</b><span>{WEG[halt].text}</span></>}
-            </div>
+            {halt >= 0 && (halt < WEG.length ? (
+              <button className="schild" key={halt} onClick={() => setAmWeg(halt)}>
+                <b>Tour {heute.jahr}</b><span>{WEG[halt].text}</span>
+              </button>
+            ) : (
+              <a className="schild" key={halt} href="#fotos"><b>Am Lagerfeuer</b><span>Hier hängen eure neuesten Fotos</span></a>
+            ))}
           </div>
         </section>
         <Galerie
@@ -108,6 +113,12 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
         </p>
       </footer>
 
+      {amWeg !== null && (
+        <Gross
+          foto={STARTFOTOS.find((f) => f.id === WEG[amWeg].datei)!} ich={ich} zu={() => setAmWeg(null)}
+          weiter={(d) => setAmWeg((amWeg + d + WEG.length) % WEG.length)} entfernt={() => setAmWeg(null)}
+        />
+      )}
       {konto && <Konto start={konto.modus} danach={konto.danach} ich={ich} setIch={angemeldet} zu={() => { setKonto(null); wartet.current = null; }} />}
       {orga && <Orga zu={() => { setOrga(false); laden(); }} />}
       {offen && (
