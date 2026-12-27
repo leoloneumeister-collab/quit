@@ -161,7 +161,7 @@ export function start(config) {
   const geo = new THREE.PlaneGeometry(2.5, 3.5);
   const stack = new THREE.Group();
   const cards = config.cards.slice(0, 3).map((c, i) => {
-    const m = new THREE.Mesh(geo, foil(face(i ? c.title : config.name, c.colors, i ? '' : config.photos[0])));
+    const m = new THREE.Mesh(geo, foil(face(i ? c.title : config.name, c.colors, i ? '' : config.photos.find((p) => p && !/\.(mp4|webm|mov)$/i.test(p)))));
     m.castShadow = true;
     stack.add(m);
     return m;
@@ -171,10 +171,10 @@ export function start(config) {
   // A few hearts and coins at the edges
   const coinMat = gloss('#ffc44d');
   const coin = new THREE.CylinderGeometry(1, 1, 0.22, 40).rotateX(Math.PI / 2);
-  const floaters = Array.from({ length: 12 }, (_, i) => {
+  const floaters = Array.from({ length: 22 }, (_, i) => {
     const m = new THREE.Mesh(i % 2 ? coin : heartGeo, i % 2 ? coinMat : pink);
     m.scale.setScalar(rand(0.14, 0.3));
-    m.userData = { side: i % 4 < 2 ? -1 : 1, spread: rand(0.8, 0.98), y: rand(-14, 3), z: rand(-3, 0), spin: rand(0.3, 0.9), phase: rand(0, 6) };
+    m.userData = { side: i % 4 < 2 ? -1 : 1, spread: rand(0.8, 0.98), y: rand(-10, 10), z: rand(-3, 0), spin: rand(0.3, 0.9), phase: rand(0, 6) };
     scene.add(m);
     return m;
   });
@@ -242,8 +242,10 @@ export function start(config) {
 
     for (const f of floaters) {
       const { side, spread, y, z, spin, phase } = f.userData;
-      f.position.set(side * halfW * spread, y + scroll * 3 + Math.sin(t * spin + phase) * 0.4, z);
-      f.rotation.set(0, t * spin + phase, Math.sin(t * spin * 0.5 + phase) * 0.3);
+      const span = halfH * 2 + 6;
+      const yy = THREE.MathUtils.euclideanModulo(y + scroll * (3 + spin * 3), span) - span / 2;
+      f.position.set(side * halfW * spread, yy + Math.sin(t * spin + phase) * 0.4, z);
+      f.rotation.set(scroll * spin * 2, t * spin + phase + scroll * 3, Math.sin(t * spin * 0.5 + phase) * 0.3);
     }
     renderer.render(scene, camera);
   });

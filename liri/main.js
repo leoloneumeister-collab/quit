@@ -16,12 +16,6 @@ for (const { label, url } of config.links) {
     : el('span', { className: 'btn off', textContent: `${label} (soon)` }));
 }
 
-for (const src of config.photos) {
-  const box = el('div', { className: 'shot' });
-  box.append(src ? el('img', { src, alt: config.name, loading: 'lazy' }) : el('span', { textContent: 'photo soon' }));
-  $('#gallery').append(box);
-}
-
 for (const [label, url] of [['Imprint', config.imprintUrl], ['Privacy', config.privacyUrl]]) {
   if (url) $('#legal').append(el('a', { href: url, textContent: label }));
 }
@@ -36,6 +30,7 @@ if (seen) enter();
 $('#yes').addEventListener('click', () => { try { localStorage.setItem('adult', '1'); } catch {} enter(); });
 
 import('./shop.js');
+import('./gallery.js');
 
 // 3D is decoration: if WebGL is missing, the page still works.
 import('./scene.js').then((m) => { m.start(config); document.body.classList.add('has3d'); }).catch((e) => console.warn('3D off:', e));

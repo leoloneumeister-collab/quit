@@ -11,8 +11,8 @@ export default {
     { label: 'TikTok', url: '' },
   ],
 
-  // Drop non-explicit photos into /photos and list them here, e.g. 'photos/1.jpg'.
-  // The first one also goes on the big 3D card.
+  // Drop non-explicit photos or videos into /photos and list them here,
+  // e.g. 'photos/1.jpg' or 'photos/dance.mp4'. The first photo also goes on the big 3D card.
   photos: ['', '', '', '', '', ''],
 
   // Her cosplay outfits. Names are placeholders: swap in her real ones and add a photo path.
