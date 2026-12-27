@@ -74,3 +74,6 @@ section[id] { scroll-margin-top:56px; }
 @keyframes pop { 30% { transform:scale(1.4) rotate(-12deg); } 60% { transform:scale(.9) rotate(10deg); } }
 .fine { font-size:.8rem; margin-top:16px; } .vault { margin-top:48px; font:italic 700 2rem Georgia,serif; }
 @media (max-width:560px) { .grid.cards { grid-template-columns:1fr 1fr; gap:12px; } .cards .card { padding:12px; } .card .emoji { font-size:3rem; top:12%; } .card b { font-size:1.15rem; } .card span { font-size:.8rem; line-height:1.3; } .card .emoji { font-size:3rem; } }
+.drop.bad { font-size:2.6rem; }
+.result p { padding:0 20px; text-align:center; }
+#arena.hit { animation:hit .25s; } @keyframes hit { 30% { background:#ffc2cf; transform:translateX(-6px); } 60% { transform:translateX(6px); } }

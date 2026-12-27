@@ -28,7 +28,14 @@ export default {
   odds: { Sweet: 30, Rare: 12, Legendary: 4 },
 
   dailyHearts: 100,
-  gameDailyCap: 300,
+  // Mini game: short and hard, with tight limits
+  game: {
+    seconds: 10,
+    maxPerRound: 15,   // hearts
+    dailyCap: 30,      // hearts per day from the game
+    paidRounds: 5,     // after this many rounds a day it is practice only
+    chestScore: 12,    // score needed for a chest, one chest per day
+  },
   visitMilestones: [3, 7, 30],
 
   // Example bundles. items: [name, price in Liri Dollars]

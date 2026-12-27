@@ -8,8 +8,10 @@ const euro = (coins) => '€' + (coins / config.coinsPerEuro).toFixed(2);
 const today = () => new Date().toLocaleDateString('sv');
 
 const KEY = 'liri-save';
-let save = { hearts: 0, chests: 1, owned: [], days: [], gameDay: '', earned: 0, milestones: [] };
-try { Object.assign(save, JSON.parse(localStorage.getItem(KEY))); } catch {}
+let save = { hearts: 0, chests: 1, owned: [], days: [], gameDay: '', earned: 0, rounds: 0, gameChest: false, milestones: [] };
+// Re-read before every change, so a second open tab cannot undo spending or limits
+const load = () => { try { Object.assign(save, JSON.parse(localStorage.getItem(KEY))); } catch {} };
+load();
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 let toastTimer;
@@ -52,6 +54,8 @@ function render() {
     if (own) card.append(el('span', { textContent: 'In your collection' }));
     else card.append(
       el('button', { className: 'btn', textContent: `Unlock ♥ ${c.hearts}`, onclick: () => {
+        load();
+        if (save.owned.includes(c.id)) return render();
         if (save.hearts < c.hearts) return toast(`You need ${c.hearts - save.hearts} more hearts. Play or open a chest.`);
         save.hearts -= c.hearts; save.owned.push(c.id); store(); render(); toast(`${c.title} is yours`);
       } }),
@@ -64,6 +68,7 @@ function render() {
 
 // Chests are only ever free. Odds are printed on the page.
 function openChest() {
+  load();
   if (!save.chests) return;
   save.chests--;
   const total = config.cards.reduce((n, c) => n + config.odds[c.rarity], 0);
@@ -78,6 +83,7 @@ function openChest() {
 }
 
 function claimDaily() {
+  load();
   if (save.days.includes(today())) return;
   save.days.push(today());
   save.hearts += config.dailyHearts;
@@ -87,42 +93,67 @@ function claimDaily() {
   store(); render();
 }
 
-// Game: tap the falling hearts for 20 seconds
+// Game: catch pink hearts, dodge broken hearts and bombs
+const DROPS = [
+  { icon: '♥', points: 1, chance: 0.55, kind: 'good', label: 'Heart, plus 1' },
+  { icon: '💔', points: -3, chance: 0.28, kind: 'bad', label: 'Broken heart, minus 3' },
+  { icon: '💣', points: -6, chance: 0.17, kind: 'bad', label: 'Bomb, minus 6' },
+];
+const G = config.game;
 let playing = false;
+
+function newDay() {
+  if (save.gameDay !== today()) Object.assign(save, { gameDay: today(), earned: 0, rounds: 0, gameChest: false });
+}
+
 function play() {
   if (playing) return;
   playing = true;
+  load(); newDay();
+  // The round counts when it starts, so reloading mid-game does not give a free retry
+  const paid = save.rounds < G.paidRounds && save.earned < G.dailyCap;
+  save.rounds++; store();
+
   const area = $('#arena');
   area.replaceChildren();
-  let score = 0, left = 20;
+  let score = 0, left = G.seconds;
   const hud = el('div', { className: 'hud' });
-  const show = () => (hud.textContent = `♥ ${score} · ${left}s`);
+  const show = () => (hud.textContent = `♥ ${score} · ${left}s${paid ? '' : ' · practice'}`);
   area.append(hud); show();
   const spawn = setInterval(() => {
-    const h = el('button', { className: 'drop', textContent: '♥', ariaLabel: 'Catch heart' });
-    h.style.left = `${Math.random() * 85}%`;
-    h.style.animationDuration = `${1.8 + Math.random() * 1.4}s`;
-    h.addEventListener('pointerdown', () => { score++; show(); h.remove(); });
+    let roll = Math.random();
+    const d = DROPS.find((x) => (roll -= x.chance) < 0) || DROPS[0];
+    const h = el('button', { className: `drop ${d.kind}`, textContent: d.icon, ariaLabel: d.label });
+    h.style.left = `${Math.random() * 82}%`;
+    h.style.animationDuration = `${1 + Math.random() * 0.7}s`;
+    h.addEventListener('pointerdown', () => {
+      score = Math.max(0, score + d.points); show(); h.remove();
+      if (d.points < 0) { area.classList.remove('hit'); void area.offsetWidth; area.classList.add('hit'); }
+    });
     h.addEventListener('animationend', () => h.remove());
     area.append(h);
-  }, 420);
+  }, 280);
   const clock = setInterval(() => {
     left--; show();
     if (left > 0) return;
     clearInterval(clock); clearInterval(spawn);
     playing = false;
-    if (save.gameDay !== today()) { save.gameDay = today(); save.earned = 0; }
-    const won = Math.min(score * 5, config.gameDailyCap - save.earned);
+    load(); newDay();
+    const won = paid ? Math.max(0, Math.min(score, G.maxPerRound, G.dailyCap - save.earned)) : 0;
+    const chest = paid && score >= G.chestScore && !save.gameChest;
     save.hearts += won; save.earned += won;
-    const chest = score >= 15 && won > 0;
-    if (chest) save.chests++;
+    if (chest) { save.chests++; save.gameChest = true; }
     store(); render();
+    const note = !paid ? 'Practice round, no hearts.' : `+${won} hearts${chest ? ' and a chest' : ''}.`;
     area.replaceChildren(el('div', { className: 'result' },
-      el('p', { textContent: `You caught ${score}. +${won} hearts${chest ? ' and a chest' : ''}.` }),
+      el('p', { textContent: `Score ${score}. ${note}` }),
+      el('p', { textContent: `Today: ${save.earned} of ${G.dailyCap} game hearts, ${save.earned < G.dailyCap ? Math.max(0, G.paidRounds - save.rounds) : 0} paid rounds left.` }),
       el('button', { className: 'btn solid', textContent: 'Play again', onclick: play }),
     ));
   }, 1000);
 }
+
+$('#rules').textContent = `${G.seconds} seconds. ♥ is +1, 💔 is -3, 💣 is -6. Up to ${G.maxPerRound} hearts a round and ${G.dailyCap} a day, ${G.paidRounds} paid rounds daily. Score ${G.chestScore} for the daily chest.`;
 
 $('#bundles').replaceChildren(...config.bundles.map((b) => {
   const full = b.items.reduce((n, [, price]) => n + price, 0);
