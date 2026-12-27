@@ -160,7 +160,7 @@ export function start(config) {
   // Cards that rise while the letters fall
   const geo = new THREE.PlaneGeometry(2.5, 3.5);
   const stack = new THREE.Group();
-  const cards = config.cards.map((c, i) => {
+  const cards = config.cards.slice(0, 3).map((c, i) => {
     const m = new THREE.Mesh(geo, foil(face(i ? c.title : config.name, c.colors, i ? '' : config.photos[0])));
     m.castShadow = true;
     stack.add(m);

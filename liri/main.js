@@ -2,7 +2,6 @@ import config from './config.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
-const euro = (coins) => '€' + (coins / config.coinsPerEuro).toFixed(2);
 
 document.title = config.name;
 document.querySelectorAll('[data-name]').forEach((n) => (n.textContent = config.name));
@@ -23,26 +22,6 @@ for (const src of config.photos) {
   $('#gallery').append(box);
 }
 
-for (const c of config.cards) {
-  const card = el('div', { className: 'card' });
-  card.style.background = `linear-gradient(160deg, ${c.colors[0]}, ${c.colors[1]})`;
-  card.append(
-    el('small', { textContent: c.rarity }),
-    el('b', { textContent: c.title }),
-    el('span', { textContent: `${c.price} Liri Dollars (${euro(c.price)})` }),
-  );
-  card.addEventListener('pointermove', (e) => {
-    const r = card.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    card.style.setProperty('--rx', `${(0.5 - y) * 18}deg`);
-    card.style.setProperty('--ry', `${(x - 0.5) * 18}deg`);
-    card.style.setProperty('--x', `${x * 100}%`);
-    card.style.setProperty('--y', `${y * 100}%`);
-  });
-  card.addEventListener('pointerleave', () => ['--rx', '--ry', '--x', '--y'].forEach((p) => card.style.removeProperty(p)));
-  $('#cards').append(card);
-}
-
 for (const [label, url] of [['Imprint', config.imprintUrl], ['Privacy', config.privacyUrl]]) {
   if (url) $('#legal').append(el('a', { href: url, textContent: label }));
 }
@@ -55,6 +34,8 @@ let seen = false;
 try { seen = localStorage.getItem('adult') === '1'; } catch {}
 if (seen) enter();
 $('#yes').addEventListener('click', () => { try { localStorage.setItem('adult', '1'); } catch {} enter(); });
+
+import('./shop.js');
 
 // 3D is decoration: if WebGL is missing, the page still works.
 import('./scene.js').then((m) => { m.start(config); document.body.classList.add('has3d'); }).catch((e) => console.warn('3D off:', e));

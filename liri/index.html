@@ -20,6 +20,12 @@
     </div>
   </div>
 
+  <header id="bar">
+    <a href="#collection">Cards</a><a href="#game">Play</a><a href="#shop">Deals</a>
+    <span>♥ <b id="hearts">0</b></span>
+  </header>
+  <div id="toast" role="status"></div>
+
   <main>
     <section class="hero">
       <h1 data-name>Liri</h1>
@@ -38,15 +44,41 @@
       <div id="gallery" class="grid"></div>
     </section>
 
-    <section>
-      <h2>Collect me</h2>
-      <p class="wide">Cards you keep. You see exactly which one you get and what it costs. Shop opens soon.</p>
+    <section id="collection">
+      <h2>My wardrobe</h2>
+      <p class="wide">Every outfit is a card. Unlock it with hearts you earn here, or buy the exact one you want.</p>
+      <p><b id="progress"></b></p>
       <div id="cards" class="grid cards"></div>
     </section>
 
-    <section>
-      <h2>Liri Dollars</h2>
-      <p class="wide">Coming soon. <span id="rate"></span> Free daily gift for members, no streaks to lose.</p>
+    <section id="game">
+      <h2>Catch my hearts</h2>
+      <p class="wide">Tap as many as you can in 20 seconds. Catch 15 and you win a chest.</p>
+      <div id="arena"><div class="result"><button id="play" class="btn solid">Play</button></div></div>
+
+      <div class="grid">
+        <div class="bundle">
+          <h3>Free chests</h3>
+          <div id="chest">🎁</div>
+          <p>You have <b id="chestcount">0</b></p>
+          <button id="openchest" class="btn solid">Open a chest</button>
+        </div>
+        <div class="bundle">
+          <h3>Come back tomorrow</h3>
+          <p id="visits"></p>
+          <button id="daily" class="btn solid"></button>
+        </div>
+      </div>
+      <p id="odds" class="fine"></p>
+    </section>
+
+    <section id="shop">
+      <h2>Website-only deals</h2>
+      <p class="wide">Bundles you only get here, the more you take the more you save. <span id="rate"></span></p>
+      <div id="bundles" class="grid"></div>
+      <h3 class="vault">The vault</h3>
+      <p class="wide">Photo and video sets for adults. Opens once age verification and payments are set up.</p>
+      <div class="grid"><div class="shot">🔒 Set 1</div><div class="shot">🔒 Set 2</div><div class="shot">🔒 Video</div></div>
     </section>
 
     <footer>
