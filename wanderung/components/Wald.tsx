@@ -1,0 +1,409 @@
+"use client";
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { WEG } from "@/lib/daten";
+
+/** Fester Zufall, damit der Wald bei jedem Besuch gleich aussieht. */
+function zufall(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const LAENGE = 118;
+const wegX = (z: number) => Math.sin(z * 0.062) * 4.2 + Math.sin(z * 0.021 + 1) * 3;
+const hoehe = (x: number, z: number) => {
+  const d = Math.abs(x - wegX(z));
+  const rand = Math.max(0, d - 2);
+  return Math.sin(x * 0.3 + z * 0.17) * 0.18 * Math.min(1, rand) + rand * rand * 0.012 + Math.sin(z * 0.09) * 0.35;
+};
+
+function baum(r: () => number) {
+  const teile: THREE.BufferGeometry[] = [];
+  const ast = (von: THREE.Vector3, richtung: THREE.Vector3, laenge: number, dicke: number, tiefe: number) => {
+    const g = new THREE.CylinderGeometry(dicke * 0.45, dicke, laenge, tiefe === 0 ? 7 : 3, 1, true);
+    g.translate(0, laenge / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), richtung));
+    g.translate(von.x, von.y, von.z);
+    teile.push(g);
+    if (tiefe >= 3) return;
+    const n = tiefe === 0 ? 11 : 3;
+    for (let i = 0; i < n; i++) {
+      const p = tiefe === 0 ? 0.34 + (i / n) * 0.64 : 0.35 + r() * 0.65;
+      const w = r() * Math.PI * 2;
+      const neu = richtung.clone().multiplyScalar(tiefe === 0 ? 1.15 : 1)
+        .add(new THREE.Vector3(Math.cos(w), 0.25 + r() * 0.3, Math.sin(w)).multiplyScalar(0.75)).normalize();
+      ast(von.clone().addScaledVector(richtung, laenge * p), neu, laenge * (tiefe === 0 ? 0.36 - p * 0.14 : 0.55), dicke * (tiefe === 0 ? 0.36 : 0.5), tiefe + 1);
+    }
+  };
+  ast(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3((r() - 0.5) * 0.12, 1, (r() - 0.5) * 0.12).normalize(), 11 + r() * 4, 0.2 + r() * 0.08, 0);
+  return mergeGeometries(teile)!;
+}
+
+function fels(r: () => number) {
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  const p = g.attributes.position;
+  const a = r() * 9;
+  const farben = new Float32Array(p.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const s = 1 + Math.sin(v.x * 3 + a) * 0.13 + Math.sin(v.y * 9 + a) * 0.06 + Math.cos(v.z * 4 + a) * 0.12;
+    v.multiplyScalar(s);
+    p.setXYZ(i, v.x, v.y, v.z);
+    const moos = THREE.MathUtils.smoothstep(v.y + Math.sin(v.x * 6 + v.z * 5) * 0.18, 0.15, 0.6);
+    const c = new THREE.Color("#77787a").lerp(new THREE.Color("#66801f"), moos);
+    c.toArray(farben, i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(farben, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const melden = useRef(beiHalt);
+  melden.current = beiHalt;
+
+  useEffect(() => {
+    const el = ref.current!;
+    const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const klein = innerWidth < 760;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: !klein, powerPreference: "high-performance" });
+    } catch {
+      el.dataset.ohne3d = "1";
+      return;
+    }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, klein ? 1.5 : 1.75));
+    el.appendChild(renderer.domElement);
+
+    const r = zufall(26);
+    const szene = new THREE.Scene();
+    const tag = new THREE.Color("#b3bfd0"), daemmer = new THREE.Color("#5d7593"), nacht = new THREE.Color("#0f1722");
+    const luft = tag.clone();
+    szene.background = luft;
+    const nebel = new THREE.FogExp2(luft, 0.045);
+    szene.fog = nebel;
+    const kamera = new THREE.PerspectiveCamera(55, 1, 0.1, 110);
+
+    const himmel = new THREE.HemisphereLight("#dfe8f5", "#6b4a3c", 2.6);
+    szene.add(himmel);
+    const sonne = new THREE.DirectionalLight("#dfe6f0", 1.1);
+    sonne.position.set(6, 14, 4);
+    szene.add(sonne);
+
+    // Boden: Buchenlaub mit Schotterweg
+    const boden = new THREE.PlaneGeometry(90, LAENGE + 70, 90, 180);
+    boden.rotateX(-Math.PI / 2);
+    boden.translate(0, 0, -LAENGE / 2 + 5);
+    const bp = boden.attributes.position;
+    const bf = new Float32Array(bp.count * 3);
+    const f = new THREE.Color(), laub = new THREE.Color("#6d3a2b"), schotter = new THREE.Color("#8d8378");
+    for (let i = 0; i < bp.count; i++) {
+      const x = bp.getX(i), z = bp.getZ(i);
+      bp.setY(i, hoehe(x, z));
+      const d = Math.abs(x - wegX(z));
+      f.copy(laub).lerp(schotter, 1 - THREE.MathUtils.smoothstep(d, 0.9, 2.1)).multiplyScalar(0.82 + r() * 0.3);
+      f.toArray(bf, i * 3);
+    }
+    boden.setAttribute("color", new THREE.BufferAttribute(bf, 3));
+    boden.computeVertexNormals();
+    szene.add(new THREE.Mesh(boden, new THREE.MeshLambertMaterial({ vertexColors: true })));
+
+    const o = new THREE.Object3D();
+    const farbe = new THREE.Color();
+
+    // Laub am Boden
+    const blattG = new THREE.PlaneGeometry(0.17, 0.11);
+    const blaetter = new THREE.InstancedMesh(blattG, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), klein ? 3500 : 8000);
+    const laubfarben = ["#8a4029", "#a85a33", "#5f2f27", "#b8743f", "#74382b"];
+    for (let i = 0; i < blaetter.count; i++) {
+      const z = 8 - r() * (LAENGE + 12);
+      const seite = r() < 0.5 ? -1 : 1;
+      const x = wegX(z) + seite * (0.5 + Math.pow(r(), 0.8) * 9);
+      o.position.set(x, hoehe(x, z) + 0.03, z);
+      o.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.9, (r() - 0.5) * 0.9, r() * 6.3);
+      o.scale.setScalar(0.7 + r() * 0.9);
+      o.updateMatrix();
+      blaetter.setMatrixAt(i, o.matrix);
+      blaetter.setColorAt(i, farbe.set(laubfarben[(r() * laubfarben.length) | 0]));
+    }
+    szene.add(blaetter);
+
+    // Bäume
+    const rinde = new THREE.MeshLambertMaterial({ color: "#4a443f" });
+    const jeSorte = klein ? 48 : 85;
+    for (let s = 0; s < 4; s++) {
+      const m = new THREE.InstancedMesh(baum(r), rinde, jeSorte);
+      for (let i = 0; i < jeSorte; i++) {
+        const z = 6 - r() * (LAENGE + 30);
+        const seite = r() < 0.5 ? -1 : 1;
+        const x = wegX(z) + seite * ((z > -15 ? 9 : 4.6) + Math.pow(r(), 1.3) * 20);
+        o.position.set(x, hoehe(x, z), z);
+        o.rotation.set(0, r() * 6.3, 0);
+        o.scale.setScalar(0.75 + r() * 0.6);
+        o.updateMatrix();
+        m.setMatrixAt(i, o.matrix);
+      }
+      m.frustumCulled = false;
+      szene.add(m);
+    }
+
+    // Moosfelsen
+    const felsM = new THREE.MeshLambertMaterial({ vertexColors: true });
+    for (let s = 0; s < 3; s++) {
+      const n = klein ? 12 : 20;
+      const m = new THREE.InstancedMesh(fels(r), felsM, n);
+      for (let i = 0; i < n; i++) {
+        const z = 2 - r() * (LAENGE + 10);
+        const seite = r() < 0.5 ? -1 : 1;
+        const g = 0.35 + Math.pow(r(), 3) * 2.6;
+        const x = wegX(z) + seite * (4 + g * 1.4 + r() * 8);
+        o.position.set(x, hoehe(x, z) + g * 0.2, z);
+        o.rotation.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3);
+        o.scale.set(g * 1.2, g, g);
+        o.updateMatrix();
+        m.setMatrixAt(i, o.matrix);
+      }
+      m.frustumCulled = false;
+      szene.add(m);
+    }
+
+    // Fotos hängen an Ästen am Wegrand
+    const holz = new THREE.MeshLambertMaterial({ color: "#5b4636" });
+    const papier = new THREE.MeshBasicMaterial({ color: "#e9e6df" });
+    const schnur = new THREE.MeshBasicMaterial({ color: "#c9bfae" });
+    const fotoM: THREE.MeshBasicMaterial[] = [];
+    const lader = new THREE.TextureLoader();
+    const abstand = (LAENGE - 22) / WEG.length;
+    const halte = WEG.map((bild, i) => {
+      const z = -9 - i * abstand;
+      const seite = i % 2 ? 1 : -1;
+      const x = wegX(z) + seite * (klein ? 1.6 : 2.5);
+      const y = hoehe(x, z);
+      const gruppe = new THREE.Group();
+      gruppe.position.set(x, y, z);
+      gruppe.rotation.y = -seite * 0.42;
+      const pfosten = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 3.6, 6), holz);
+      pfosten.position.set(seite * 1.05, 1.7, 0);
+      pfosten.rotation.z = seite * 0.04;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 2.3, 5), holz);
+      arm.rotation.z = Math.PI / 2 - seite * 0.05;
+      arm.position.set(seite * 0.08, 3.3, 0);
+      const haenger = new THREE.Group();
+      haenger.position.y = 3.3;
+      const h = 2.05, w = (h * bild.w) / bild.h;
+      const rahmen = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.025), papier);
+      rahmen.position.y = -0.38 - h / 2;
+      const mat = new THREE.MeshBasicMaterial({ color: "#8d8d8d" });
+      fotoM.push(mat);
+      lader.load(`/bilder/klein/${bild.datei}.webp`, (t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        mat.map = t;
+        mat.needsUpdate = true;
+      });
+      const foto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      foto.position.set(0, rahmen.position.y, 0.015);
+      for (const sx of [-1, 1]) {
+        const s = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 3), schnur);
+        s.position.set((sx * w) / 2.6, -0.16, 0);
+        haenger.add(s);
+      }
+      haenger.add(rahmen, foto);
+      gruppe.add(pfosten, arm, haenger);
+      szene.add(gruppe);
+      return { z, haenger, blick: new THREE.Vector3(x, y + 1.95, z) };
+    });
+
+    // Fackeln
+    const zeit = { value: 0 }, glut = { value: 0 };
+    const flammeM = new THREE.ShaderMaterial({
+      uniforms: { zeit, glut },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec2 vUv; varying float vP; uniform float glut;
+        void main(){ vUv=uv; vec4 m=modelMatrix*vec4(0.,0.,0.,1.); vP=m.x*3.+m.z;
+          vec4 v=viewMatrix*m; v.xy+=position.xy*vec2(.8,1.)*glut; gl_Position=projectionMatrix*v; }`,
+      fragmentShader: `
+        varying vec2 vUv; varying float vP; uniform float zeit; uniform float glut;
+        float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+        float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+          return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+        void main(){ vec2 u=vUv*2.-1.; float t=zeit+vP;
+          float hoch=clamp((u.y+.55)/1.35,0.,1.);
+          u.x+=(n(vec2(u.x*2.,u.y*2.5-t*2.6))-.5)*.75*hoch;
+          float breite=.001+.34*sqrt(clamp((u.y+.55)*4.,0.,1.))*(1.-hoch);
+          float k=smoothstep(breite,breite*.25,abs(u.x))*step(-.55,u.y)*(1.-hoch*.6)*(1.-smoothstep(.8,.97,hoch));
+          float schein=.34*exp(-dot(u+vec2(0.,.25),u+vec2(0.,.25))*5.);
+          vec3 c=mix(vec3(1.,.32,.05),vec3(1.,.86,.45),k*k)*k+vec3(1.,.42,.12)*schein;
+          gl_FragColor=vec4(c*glut*smoothstep(1.,.7,length(u)),1.); }`,
+    });
+    const flammeG = new THREE.PlaneGeometry(1.7, 1.7);
+    const fackeln: THREE.Vector3[] = [];
+    for (let i = 0; i < 17; i++) {
+      const z = -LAENGE * 0.42 - i * 4.3;
+      const seite = i % 2 ? -1 : 1;
+      const x = wegX(z) + seite * (3.1 + r() * 0.5);
+      const y = hoehe(x, z);
+      const stab = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 1.7, 5), holz);
+      stab.position.set(x, y + 0.8, z);
+      stab.rotation.z = (r() - 0.5) * 0.2;
+      const fl = new THREE.Mesh(flammeG, flammeM);
+      fl.position.set(x, y + 2, z);
+      fl.frustumCulled = false;
+      szene.add(stab, fl);
+      fackeln.push(new THREE.Vector3(x, y + 1.95, z));
+    }
+    const lichter = [0, 1, 2, 3].map(() => {
+      const l = new THREE.PointLight("#ff8126", 0, 15, 1.5);
+      szene.add(l);
+      return l;
+    });
+
+    // Fallende Blätter am Tag, Funken in der Nacht
+    const nPart = klein ? 130 : 260;
+    const pp = new Float32Array(nPart * 3);
+    for (let i = 0; i < nPart; i++) pp.set([(r() - 0.5) * 16, r() * 7, -r() * 20], i * 3);
+    const partG = new THREE.BufferGeometry();
+    partG.setAttribute("position", new THREE.BufferAttribute(pp, 3));
+    const punkt = document.createElement("canvas");
+    punkt.width = punkt.height = 32;
+    const pc = punkt.getContext("2d")!;
+    pc.fillStyle = "#fff";
+    pc.ellipse(16, 16, 15, 9, 0.6, 0, 7);
+    pc.fill();
+    const punktT = new THREE.CanvasTexture(punkt);
+    const partM = new THREE.PointsMaterial({ size: 0.06, map: punktT, alphaTest: 0.3, color: "#8a4029", transparent: true, opacity: 0.9, depthWrite: false });
+    const part = new THREE.Points(partG, partM);
+    part.frustumCulled = false;
+    szene.add(part);
+    const cBlatt = new THREE.Color("#9a4d2c"), cFunke = new THREE.Color("#ffab4a");
+
+    const groesse = () => {
+      const w = innerWidth, h = el.clientHeight;
+      kamera.aspect = w / h;
+      kamera.fov = w < h ? 66 : 52;
+      kamera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    groesse();
+    addEventListener("resize", groesse);
+
+    const maus = { x: 0, y: 0, sx: 0, sy: 0 };
+    const zeiger = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      maus.x = e.clientX / innerWidth - 0.5;
+      maus.y = e.clientY / innerHeight - 0.5;
+    };
+    addEventListener("pointermove", zeiger);
+
+    const strecke = document.getElementById("weg")!;
+    const fortschritt = () => {
+      const b = strecke.getBoundingClientRect();
+      const amWeg = THREE.MathUtils.clamp((innerHeight * 0.9 - b.top) / (b.height), 0, 1);
+      const rest = THREE.MathUtils.clamp(-(b.bottom - innerHeight) / 5000, 0, 1);
+      // Der Titelbereich zählt mit: schon beim ersten Scrollen geht es los.
+      const start = THREE.MathUtils.clamp(scrollY / Math.max(1, strecke.offsetTop), 0, 1);
+      return start * 0.04 + amWeg * 0.84 + rest * 0.12;
+    };
+
+    let p = fortschritt(), halt = -2, bild = 0, letzte = performance.now();
+    const ziel = new THREE.Vector3(), blick = new THREE.Vector3();
+
+    const malen = (jetzt: number) => {
+      bild = requestAnimationFrame(malen);
+      const dt = Math.min(0.05, (jetzt - letzte) / 1000);
+      letzte = jetzt;
+      const soll = fortschritt();
+      p = ruhig ? soll : p + (soll - p) * (1 - Math.exp(-dt * 5));
+      if (!ruhig) zeit.value += dt;
+      const t = zeit.value;
+
+      const dunkel = THREE.MathUtils.smoothstep(p, 0.42, 0.78);
+      luft.copy(tag).lerp(daemmer, Math.min(1, dunkel * 2)).lerp(nacht, Math.max(0, dunkel * 2 - 1));
+      nebel.color.copy(luft);
+      nebel.density = 0.045 - dunkel * 0.008;
+      himmel.intensity = 2.6 - dunkel * 2.15;
+      himmel.color.set("#dfe8f5").lerp(farbe.set("#6b8ab5"), dunkel);
+      sonne.intensity = 1.1 * (1 - dunkel);
+      glut.value = THREE.MathUtils.smoothstep(p, 0.45, 0.62);
+      papier.color.set("#e9e6df").lerp(farbe.set("#b98b62"), dunkel * 0.75);
+
+      const z = 4 - p * (LAENGE - 4);
+      const x = wegX(z);
+      maus.sx += (maus.x - maus.sx) * 0.05;
+      maus.sy += (maus.y - maus.sy) * 0.05;
+      const schritt = ruhig ? 0 : Math.sin(z * 2.2) * 0.035;
+      kamera.position.set(x + maus.sx * 0.8, hoehe(x, z) + 1.75 + schritt - maus.sy * 0.4, z);
+
+      // Blick folgt dem Weg und schwenkt zum nächsten Foto
+      ziel.set(wegX(z - 9), hoehe(wegX(z - 9), z - 9) + 2.1, z - 9);
+      let aktiv = -1, naehe = 0;
+      halte.forEach((h, i) => {
+        const d = z - h.z;
+        const g = THREE.MathUtils.smoothstep(d, klein ? 2.4 : 1.6, klein ? 3.6 : 3) * (1 - THREE.MathUtils.smoothstep(d, 5.5, 9.5));
+        if (g > naehe) { naehe = g; blick.copy(h.blick); aktiv = i; }
+        h.haenger.rotation.z = ruhig ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.028;
+        h.haenger.rotation.x = ruhig ? 0 : Math.sin(t * 0.8 + i) * 0.035;
+        fotoM[i].color.set(fotoM[i].map ? "#ffffff" : "#8d8d8d");
+      });
+      ziel.lerp(blick, naehe * (klein ? 0.88 : 0.62));
+      kamera.lookAt(ziel);
+      if (naehe < 0.25) aktiv = -1;
+      if (aktiv !== halt) melden.current((halt = aktiv));
+
+      // Die vier nächsten Fackeln leuchten wirklich
+      const nah = fackeln.map((v) => ({ v, d: Math.abs(v.z - (z - 5)) })).sort((a, b) => a.d - b.d);
+      lichter.forEach((l, i) => {
+        l.position.copy(nah[i].v);
+        l.intensity = glut.value * dunkel * (26 + (ruhig ? 0 : Math.sin(t * 11 + i * 2) * 3 + Math.sin(t * 23 + i) * 2));
+      });
+
+      part.position.set(x, 0, z);
+      partM.color.copy(cBlatt).lerp(cFunke, glut.value);
+      if (!ruhig) {
+        for (let i = 0; i < nPart; i++) {
+          const j = i * 3;
+          pp[j] += Math.sin(t * 1.3 + i) * dt * 0.35;
+          pp[j + 1] += dt * (glut.value > 0.5 ? 0.5 + (i % 5) * 0.1 : -0.45 - (i % 5) * 0.08);
+          if (pp[j + 1] < 0) pp[j + 1] = 7;
+          if (pp[j + 1] > 7) pp[j + 1] = 0;
+        }
+        partG.attributes.position.needsUpdate = true;
+      }
+      renderer.render(szene, kamera);
+    };
+    const sicht = () => {
+      cancelAnimationFrame(bild);
+      if (!document.hidden) { letzte = performance.now(); bild = requestAnimationFrame(malen); }
+    };
+    document.addEventListener("visibilitychange", sicht);
+    bild = requestAnimationFrame(malen);
+
+    return () => {
+      cancelAnimationFrame(bild);
+      removeEventListener("resize", groesse);
+      removeEventListener("pointermove", zeiger);
+      document.removeEventListener("visibilitychange", sicht);
+      szene.traverse((m) => {
+        if (m instanceof THREE.Mesh || m instanceof THREE.Points) {
+          m.geometry.dispose();
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x: THREE.Material) => x.dispose());
+        }
+      });
+      fotoM.forEach((m) => m.map?.dispose());
+      punktT.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+  }, []);
+
+  return <div ref={ref} className="wald" aria-hidden="true" />;
+}

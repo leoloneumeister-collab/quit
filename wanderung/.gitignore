@@ -1,0 +1,9 @@
+node_modules
+.next
+.vercel
+.env*
+next-env.d.ts
+*.tsbuildinfo
+# Fotos von Personen: liegen nur auf der Website, nicht im öffentlichen Repo.
+# Holen mit: npm run bilder -- https://<adresse>
+public/bilder
