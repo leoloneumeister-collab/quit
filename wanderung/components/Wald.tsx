@@ -5,6 +5,7 @@ import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferG
 import type { Foto } from "@/lib/daten";
 import { spurBilder, spurOhne3d } from "@/lib/spur";
 import { ABSTAND, ERSTE, FEUER_Z, baueStationen } from "./Stationen";
+import { baueZauber } from "./Zauber";
 
 /** Fester Zufall, damit der Wald bei jedem Besuch gleich aussieht. */
 function zufall(seed: number) {
@@ -276,14 +277,17 @@ export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer
     const papier = new THREE.MeshBasicMaterial({ color: "#e9e6df" });
 
     // Fackeln
-    const zeit = { value: 0 }, glut = { value: 0 };
+    const zeit = { value: 0 }, glut = { value: 0 }, kz = { value: 0 };
     const flammeM = new THREE.ShaderMaterial({
-      uniforms: { zeit, glut },
+      uniforms: { zeit, glut, kz },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `
-        varying vec2 vUv; varying float vP; uniform float glut;
+        varying vec2 vUv; varying float vP; uniform float glut, kz;
         void main(){ vUv=uv; vec4 m=modelMatrix*vec4(0.,0.,0.,1.); vP=m.x*3.+m.z;
-          vec4 v=viewMatrix*m; v.xy+=position.xy*vec2(.8,1.)*glut; gl_Position=projectionMatrix*v; }`,
+          vec4 v=viewMatrix*m; 
+          // Fackeln fangen Feuer, wenn man näher kommt, und lodern dabei kurz auf
+          float an=smoothstep(21.,16.,kz-m.z); an*=1.+1.1*sin(an*3.1416);
+          v.xy+=position.xy*vec2(.8,1.)*glut*an*length(modelMatrix[0].xyz); gl_Position=projectionMatrix*v; }`,
       fragmentShader: `
         varying vec2 vUv; varying float vP; uniform float zeit; uniform float glut;
         float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
@@ -418,6 +422,8 @@ export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer
     szene.add(part);
     const cBlatt = new THREE.Color("#9a4d2c"), cFunke = new THREE.Color("#ffab4a");
 
+    const zauber = baueZauber({ szene, himmel: nachthimmel, r, klein, ruhig, schaerfe, wegX, hoehe, zeit });
+
     const strecke = document.getElementById("weg")!;
     const fuss = document.querySelector("footer")!;
     const mass = { w: 0, h: 0, weg: 0, lang: 1, fuss: 0 };
@@ -457,7 +463,7 @@ export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer
     const zuSehen = () => !document.hidden && !pausiert.current
       && (scrollY < mass.weg + mass.lang + mass.h * 0.2 || scrollY + mass.h > mass.fuss);
 
-    let p = 0, halt = -2, bild = 0, letzte = 0, bewegt = 0, bereit = false;
+    let p = 0, neigung = 0, tempo = 0, flug = ruhig ? 1 : 0, halt = -2, bild = 0, letzte = 0, bewegt = 0, bereit = false;
     let summe = 0, anzahl = 0, gebremst = 0;
     // Welches Foto am Lagerfeuer liegt unter dem Finger?
     const strahl = new THREE.Raycaster();
@@ -497,6 +503,7 @@ export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer
           summe = anzahl = 0;
         }
       }
+      const vorher = p;
       p = ruhig ? soll : p + (soll - p) * (1 - Math.exp(-dt * 7));
       if (!ruhig) zeit.value += dt;
       const t = zeit.value;
@@ -528,8 +535,28 @@ export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer
         const g = THREE.MathUtils.smoothstep(d, h.nah, h.nah + 1.2) * (1 - THREE.MathUtils.smoothstep(d, h.fern, h.fern + 3.6));
         if (g > naehe) { naehe = g; blick.copy(h.blick); aktiv = i; }
       });
+      kz.value = z;
+      zauber({ z, t, dt, dunkel, kamera });
       ziel.lerp(blick, naehe * (klein ? 0.9 : 0.66));
+      // Zum Auftakt schwebt die Kamera aus den Kronen herab
+      if (flug < 1) {
+        flug = Math.min(1, flug + dt / 3.4 + Math.max(0, soll - 0.01) * 0.6);
+        const oben = Math.pow(1 - flug, 3);
+        kamera.position.y += oben * 13;
+        kamera.position.z += oben * 7;
+        kamera.position.x += Math.sin(oben * 2.4) * 2;
+        bewegt = jetzt;
+      }
       kamera.lookAt(ziel);
+      if (!ruhig) {
+        // In Kurven legt sie sich leicht hinein, bei Tempo weitet sich der Blick
+        const v = dt ? (p - vorher) / dt : 0;
+        tempo += (Math.min(1, Math.abs(v) * 7) - tempo) * Math.min(1, dt * 5);
+        neigung += (THREE.MathUtils.clamp((wegX(z - 6) - wegX(z)) * v * -1.1, -0.09, 0.09) - neigung) * Math.min(1, dt * 4);
+        kamera.rotateZ(neigung);
+        const fov = (mass.w < mass.h ? 66 : 52) + tempo * 9;
+        if (Math.abs(fov - kamera.fov) > 0.05) { kamera.fov = fov; kamera.updateProjectionMatrix(); }
+      }
       const naechstes = halte.findIndex((h) => h.z < z - 1);
       if (naechstes >= 0) for (let i = 0; i < 3; i++) holen(naechstes + i);
 
@@ -604,7 +631,7 @@ export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer
       removeEventListener("pointermove", zeiger);
       document.removeEventListener("visibilitychange", wach);
       szene.traverse((m) => {
-        if (m instanceof THREE.Mesh || m instanceof THREE.Points || m instanceof THREE.Sprite) {
+        if (m instanceof THREE.Mesh || m instanceof THREE.Points || m instanceof THREE.LineSegments || m instanceof THREE.Sprite) {
           m.geometry.dispose();
           (Array.isArray(m.material) ? m.material : [m.material]).forEach((x: THREE.MeshBasicMaterial) => { x.map?.dispose(); x.alphaMap?.dispose(); x.dispose(); });
         }

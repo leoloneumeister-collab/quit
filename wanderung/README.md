@@ -3,7 +3,7 @@
 Fotoseite für die jährliche Rauhnacht-Wanderung rund um Bamberg. Next.js, three.js, Vercel Blob.
 
 - `lib/daten.ts`: Touren und Startfotos. Neues Jahr = neue Zeile in `TOUREN` ganz oben.
-- `components/Wald.tsx`: der 3D-Wald. `components/Stationen.ts`: die Orte am Weg, an denen Fotos auftauchen. `components/Orga.tsx`: Stempeln durch die Organisation.
+- `components/Wald.tsx`: der 3D-Wald. `components/Stationen.ts`: die Orte am Weg, an denen Fotos auftauchen. `components/Zauber.ts`: Raben, Schnee, Sternbild, Himmelslaternen. `components/Orga.tsx`: Stempeln durch die Organisation.
 - Konten, Sitzungen, Stempel und Fotoliste liegen in Postgres (Neon, Frankfurt), Bilddateien in Vercel Blob.
 - `db/schema.sql` wird von `db/migrate.mjs` vor jedem Build eingespielt (mehrfach ausführbar).
 - Die Startfotos zeigen Personen und sind deshalb nicht im Repo. Nach dem Klonen: `npm run bilder -- https://<adresse>`

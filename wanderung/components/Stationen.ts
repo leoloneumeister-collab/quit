@@ -219,8 +219,14 @@ export function baueStationen(w: Welt): Station[] {
         g.add(n);
         return { n, x };
       });
+      const licht = new THREE.Sprite(new THREE.SpriteMaterial({ map: w.dunst, color: "#ffe2ae", transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      licht.position.set(0, 1.8, -0.7);
+      g.add(licht);
       return { y: 1.85, mitte: true, bewegen: (d) => {
         const k = auf(d, 4.1, 1.7);
+        licht.visible = k > 0 && d > -0.6;
+        licht.material.opacity = 0.55 * k * s(d, 0.4, 2.4);
+        licht.scale.set(0.8 + k * 3.4, 3 + k * 1.5, 1);
         haelften.forEach(({ n, x }) => { n.position.x = x * k * 1.5; n.rotation.y = -x * k * 0.75; });
       } };
     } },
@@ -462,9 +468,11 @@ export function baueStationen(w: Welt): Station[] {
       g.add(scheit);
     }
     for (let i = 0; i < 11; i++) brocken(g, Math.cos(i * 0.571) * 0.95, 0.05, Math.sin(i * 0.571) * 0.95, 0.19, 0.15, 0.17, i % 2);
+    const flammen: THREE.Mesh[] = [];
     for (const [fx, gr, fz] of [[0, 3.1, 0], [-0.28, 2.1, 0.15], [0.3, 2.3, 0.1]]) {
       const fl = netz(new THREE.PlaneGeometry(gr, gr), w.flammeM, fx, 0.15 + gr * 0.27, fz);
       fl.frustumCulled = false;
+      flammen.push(fl);
       g.add(fl);
     }
     const schein = new THREE.Sprite(new THREE.SpriteMaterial({ map: w.dunst, color: "#ff7a28", transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -475,9 +483,14 @@ export function baueStationen(w: Welt): Station[] {
     stationen.push({
       z: FEUER_Z, gruppe: g, blick: new THREE.Vector3(x, y + 1.45, FEUER_Z), nah: 3, fern: 11, bilder,
       bewegen: (d, t) => {
-        ring.rotation.y = t * 0.16 - d * 0.22;
+        // Beim Ankommen schießt das Feuer hoch, der Bilderkranz schraubt sich aus dem Boden
+        const k = auf(d, 15, 8.6), stoss = Math.sin(k * Math.PI);
+        flammen.forEach((f, i) => { f.scale.setScalar(0.35 + k * 0.75 + stoss * 1.3); f.position.y = 0.15 + [3.1, 2.1, 2.3][i] * 0.27 * f.scale.y; });
+        ring.position.y = 2.15 - (1 - k) * 2.6;
+        ring.scale.setScalar(0.25 + 0.75 * feder(k));
+        ring.rotation.y = t * 0.16 - d * 0.22 - (1 - k) * 7;
         haenger.forEach((p, i) => { p.rotation.z = Math.sin(t * 1.1 + i * 1.7) * 0.05; });
-        schein.material.opacity = 0.5 + Math.sin(t * 8) * 0.04;
+        schein.material.opacity = 0.2 + k * 0.32 + stoss * 0.4 + Math.sin(t * 8) * 0.04;
       },
     });
   }
