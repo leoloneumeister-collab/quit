@@ -124,7 +124,7 @@ function verteilen(ziel: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material
   }
 }
 
-export default function Wald({ beiHalt, pause, hochgeladen }: { beiHalt: (i: number) => void; pause: boolean; hochgeladen: Foto[] }) {
+export default function Wald({ beiHalt, pause, hochgeladen, treffer }: { treffer: React.RefObject<(x: number, y: number) => string | undefined>; beiHalt: (i: number) => void; pause: boolean; hochgeladen: Foto[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const melden = useRef(beiHalt);
   melden.current = beiHalt;
@@ -459,6 +459,16 @@ export default function Wald({ beiHalt, pause, hochgeladen }: { beiHalt: (i: num
 
     let p = 0, halt = -2, bild = 0, letzte = 0, bewegt = 0, bereit = false;
     let summe = 0, anzahl = 0, gebremst = 0;
+    // Welches Foto am Lagerfeuer liegt unter dem Finger?
+    const strahl = new THREE.Raycaster();
+    treffer.current = (x, y) => {
+      strahl.setFromCamera(new THREE.Vector2((x / mass.w) * 2 - 1, 1 - (y / mass.h) * 2), kamera);
+      const feuer = halte[halte.length - 1];
+      for (const s of strahl.intersectObjects(feuer.gruppe.children.filter((c) => c instanceof THREE.Group), true)) {
+        const id = feuer.bilder.find((b) => b.mat === (s.object as THREE.Mesh).material)?.id;
+        if (id) return id;
+      }
+    };
     const nahLicht = fackeln.map((v) => ({ v, d: 0 }));
     const ziel = new THREE.Vector3(), blick = new THREE.Vector3();
 

@@ -20,7 +20,8 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
   const [jahr, setJahr] = useState(TOUREN[0].jahr);
   const [ich, setIch] = useState(start);
   const [konto, setKonto] = useState<{ modus: Modus; danach?: string } | null>(null);
-  const [amWeg, setAmWeg] = useState<number | null>(null);
+  const [amWeg, setAmWeg] = useState<string | null>(null);
+  const treffer = useRef<(x: number, y: number) => string | undefined>(() => undefined);
   const [orga, setOrga] = useState(false);
   const [offen, setOffen] = useState<Auftrag | null>(null);
   const wartet = useRef<Auftrag | null>(null);
@@ -73,9 +74,21 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
   const foto = () => hochladen({ jahr: heute.jahr, typ: "foto" });
   const zumKonto = () => setKonto({ modus: ich ? "konto" : "registrieren" });
 
+  // Fotos am Weg: erst die Stationen, am Feuer kommen die Uploads dazu
+  const wegFotos = [
+    ...WEG.map((w) => STARTFOTOS.find((f) => f.id === w.datei)!),
+    ...hochgeladen.filter((f) => f.typ === "foto" && !weg.includes(f.id)),
+  ];
+  const wegIndex = wegFotos.findIndex((f) => f.id === amWeg);
+  const tippen = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("a, button")) return;
+    if (halt >= 0 && halt < WEG.length) setAmWeg(WEG[halt].datei);
+    else if (halt === WEG.length) setAmWeg(treffer.current(e.clientX, e.clientY) ?? null);
+  };
+
   return (
     <>
-      <Wald beiHalt={setHalt} pause={!!(konto || orga || offen) || amWeg !== null} hochgeladen={hochgeladen.filter((f) => f.typ === "foto")} />
+      <Wald treffer={treffer} beiHalt={setHalt} pause={!!(konto || orga || offen) || amWeg !== null} hochgeladen={hochgeladen.filter((f) => f.typ === "foto")} />
       <header className="titel">
         <h1><span>Rauhnacht</span><span>Wandern</span></h1>
         <p className="unter">Einmal im Jahr, immer rund um Bamberg. Am 27. Dezember 2026 waren wir 60 Leute.</p>
@@ -93,10 +106,10 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
       </nav>
 
       <main>
-        <section id="weg" aria-label="Der Weg in Bildern">
+        <section id="weg" className={halt >= 0 ? "tippbar" : ""} onClick={tippen} aria-label="Der Weg in Bildern">
           <div className="schild-halter">
             {halt >= 0 && (halt < WEG.length ? (
-              <button className="schild" key={halt} onClick={() => setAmWeg(halt)}>
+              <button className="schild" key={halt} onClick={() => setAmWeg(WEG[halt].datei)}>
                 <b>Tour {heute.jahr}</b><span>{WEG[halt].text}</span>
               </button>
             ) : (
@@ -124,10 +137,11 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
         </p>
       </footer>
 
-      {amWeg !== null && (
+      {wegIndex >= 0 && (
         <Gross
-          foto={STARTFOTOS.find((f) => f.id === WEG[amWeg].datei)!} ich={ich} zu={() => setAmWeg(null)}
-          weiter={(d) => setAmWeg((amWeg + d + WEG.length) % WEG.length)} entfernt={() => setAmWeg(null)}
+          foto={wegFotos[wegIndex]} ich={ich} zu={() => setAmWeg(null)}
+          weiter={(d) => setAmWeg(wegFotos[(wegIndex + d + wegFotos.length) % wegFotos.length].id)}
+          entfernt={(id) => { setAmWeg(null); setWeg((w) => [...w, id]); }}
         />
       )}
       {konto && <Konto start={konto.modus} danach={konto.danach} ich={ich} setIch={angemeldet} zu={() => { setKonto(null); wartet.current = null; }} />}

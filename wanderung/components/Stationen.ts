@@ -10,7 +10,7 @@ export type Station = {
   /** Ab hier schaut die Kamera hin, bis hier bleibt sie dran */
   nah: number;
   fern: number;
-  bilder: { url: string; mat: THREE.MeshBasicMaterial; w: number; h: number; px: number }[];
+  bilder: { id?: string; url: string; mat: THREE.MeshBasicMaterial; w: number; h: number; px: number }[];
   bewegen: (d: number, t: number) => void;
 };
 
@@ -426,8 +426,8 @@ export function baueStationen(w: Welt): Station[] {
   {
     const n = klein ? 8 : 10;
     const voll = [
-      ...w.hochgeladen.slice(0, n).map((f) => ({ url: `/_next/image?url=${encodeURIComponent(f.url)}&w=420&q=75`, w: f.w, h: f.h })),
-      ...[...WEG].reverse().map((f) => ({ url: `/bilder/klein/${f.datei}.webp`, w: f.w, h: f.h })),
+      ...w.hochgeladen.slice(0, n).map((f) => ({ id: f.id, url: `/_next/image?url=${encodeURIComponent(f.url)}&w=420&q=75`, w: f.w, h: f.h })),
+      ...[...WEG].reverse().map((f) => ({ id: f.datei, url: `/bilder/klein/${f.datei}.webp`, w: f.w, h: f.h })),
     ].slice(0, n);
     const g = new THREE.Group();
     const x = wegX(FEUER_Z), y = hoehe(x, FEUER_Z);
@@ -448,7 +448,7 @@ export function baueStationen(w: Welt): Station[] {
       p.add(netz(new THREE.BoxGeometry(b + 0.1, h + 0.1, 0.02), papier, 0, -h / 2, 0), netz(new THREE.PlaneGeometry(b, h), mat, 0, -h / 2, 0.02), innen);
       p.add(netz(new THREE.CylinderGeometry(0.006, 0.006, 0.5, 3), papier, 0, 0.25, 0));
       ring.add(p);
-      bilder.push({ url: f.url, mat, w: f.w, h: f.h, px: 420 });
+      bilder.push({ id: f.id, url: f.url, mat, w: f.w, h: f.h, px: 420 });
       return p;
     });
     const reif = netz(new THREE.TorusGeometry(R, 0.035, 5, 48), holz, 0, 0.5, 0);

@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TOUREN, type Foto, type Ich } from "@/lib/daten";
 import { spur } from "@/lib/spur";
 import { api, lesen, neigen } from "@/lib/browser";
@@ -76,7 +76,10 @@ export default function Galerie({ fotos, ich, jahr, setJahr, hochladen, entfernt
 
 export function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ich | null; zu: () => void; weiter: (d: number) => void; entfernt: (id: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const wisch = useRef(0);
+  const wisch = useRef<number | null>(null);
+  const flaeche = useRef<HTMLDivElement>(null);
+  // Herangeholt: Größe des Bildes und der angetippte Punkt (0 bis 1)
+  const [nah, setNah] = useState<{ w: number; h: number; x: number; y: number } | null>(null);
   const [frage, setFrage] = useState(false);
   const [meldung, setMeldung] = useState("");
   const [laeuft, setLaeuft] = useState(false);
@@ -84,7 +87,17 @@ export function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ic
   const darf = !foto.fest && (ich?.orga || ich?.fotos.includes(foto.id) || !!schluessel);
 
   useEffect(() => { ref.current?.showModal(); }, []);
-  useEffect(() => { setFrage(false); setMeldung(""); spur("foto", foto.id); }, [foto.id]);
+  useEffect(() => { setFrage(false); setMeldung(""); setNah(null); spur("foto", foto.id); }, [foto.id]);
+
+  useLayoutEffect(() => {
+    const f = flaeche.current;
+    if (nah && f) f.scrollTo({ left: nah.x * nah.w - f.clientWidth / 2, top: nah.y * nah.h - f.clientHeight / 2, behavior: "instant" });
+  }, [nah]);
+  const zoomen = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (nah) return setNah(null);
+    const b = e.currentTarget.getBoundingClientRect();
+    setNah({ w: b.width * 2.5, h: b.height * 2.5, x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height });
+  };
 
   async function loeschen(e: React.FormEvent) {
     e.preventDefault();
@@ -108,30 +121,42 @@ export function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ic
         if (e.key === "ArrowRight") weiter(1);
         if (e.key === "ArrowLeft") weiter(-1);
       }}
-      onTouchStart={(e) => { wisch.current = e.touches[0].clientX; }}
+      onTouchStart={(e) => { wisch.current = e.touches.length === 1 && !nah ? e.touches[0].clientX : null; }}
       onTouchEnd={(e) => {
+        if (wisch.current === null) return;
         const d = e.changedTouches[0].clientX - wisch.current;
         if (Math.abs(d) > 60) weiter(d < 0 ? 1 : -1);
       }}
     >
-      <figure key={foto.id}>
+      <div ref={flaeche} className={`gross-bild ${nah ? "nah" : ""}`} key={foto.id} onClick={(e) => e.target === e.currentTarget && ref.current?.close()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={foto.url} width={foto.w} height={foto.h} alt={foto.text || `Foto von der Tour ${foto.jahr}`} />
-        <figcaption>{foto.text || `Tour ${foto.jahr}`}{foto.name && <em>{foto.name}</em>}</figcaption>
-      </figure>
-      <div className="gross-leiste">
-        <button className="knopf leise" onClick={() => weiter(-1)}>Zurück</button>
-        <button className="knopf leise" onClick={() => weiter(1)}>Weiter</button>
-        {darf && !frage && <button className="knopf leise" onClick={() => setFrage(true)}>Löschen</button>}
-        <button className="knopf" onClick={() => ref.current?.close()}>Schließen</button>
+        <img
+          src={foto.url} width={foto.w} height={foto.h} alt={foto.text || `Foto von der Tour ${foto.jahr}`} draggable={false} onClick={zoomen}
+          style={nah ? { width: nah.w, height: nah.h } : undefined}
+        />
       </div>
-      {frage && (
-        <form className="loeschen" onSubmit={loeschen}>
-          <p>Dieses Foto wirklich löschen?</p>
-          <button className="knopf" disabled={laeuft}>{laeuft ? "Wird gelöscht" : "Foto löschen"}</button>
-        </form>
+      <button className="rund zu" onClick={() => ref.current?.close()} aria-label="Schließen"><Pfeil d="M6 6l12 12M18 6L6 18" /></button>
+      {!nah && (
+        <>
+          <button className="rund vor" onClick={() => weiter(-1)} aria-label="Vorheriges Foto"><Pfeil d="M15 5l-7 7 7 7" /></button>
+          <button className="rund nach" onClick={() => weiter(1)} aria-label="Nächstes Foto"><Pfeil d="M9 5l7 7-7 7" /></button>
+          <div className="gross-text">
+            <p>{foto.text || `Tour ${foto.jahr}`}{foto.name && <em>{foto.name}</em>}</p>
+            {darf && !frage && <button className="knopf leise" onClick={() => setFrage(true)}>Löschen</button>}
+            {frage && (
+              <form className="loeschen" onSubmit={loeschen}>
+                <p>Dieses Foto wirklich löschen?</p>
+                <button className="knopf" disabled={laeuft}>{laeuft ? "Wird gelöscht" : "Foto löschen"}</button>
+              </form>
+            )}
+            <p className="meldung" role="alert">{meldung}</p>
+          </div>
+        </>
       )}
-      <p className="meldung" role="alert">{meldung}</p>
     </dialog>
   );
 }
+
+const Pfeil = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
