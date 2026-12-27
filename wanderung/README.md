@@ -1,6 +1,6 @@
-# Weihnachtswanderung
+# Rauhnacht Wandern
 
-Fotoseite für die jährliche Weihnachtswanderung rund um Bamberg. Next.js, three.js, Vercel Blob.
+Fotoseite für die jährliche Rauhnacht-Wanderung rund um Bamberg. Next.js, three.js, Vercel Blob.
 
 - `lib/daten.ts`: Touren und Startfotos. Neues Jahr = neue Zeile in `TOUREN` ganz oben.
 - `components/Wald.tsx`: der 3D-Wald. `components/Orga.tsx`: Stempeln durch die Organisation.

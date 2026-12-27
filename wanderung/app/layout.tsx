@@ -6,10 +6,10 @@ import "@fontsource/caveat/600.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Weihnachtswanderung rund um Bamberg",
-  description: "Fotos, Touren und Tourenpass unserer jährlichen Weihnachtswanderung.",
+  title: "Rauhnacht Wandern rund um Bamberg",
+  description: "Fotos, Touren und Tourenpass unserer jährlichen Rauhnacht-Wanderung.",
   robots: { index: false, follow: false },
-  openGraph: { title: "Weihnachtswanderung rund um Bamberg", description: "Schau dir die Fotos an und lade deine hoch.", locale: "de_DE" },
+  openGraph: { title: "Rauhnacht Wandern rund um Bamberg", description: "Schau dir die Fotos an und lade deine hoch.", locale: "de_DE" },
 };
 export const viewport: Viewport = { themeColor: "#b3bfd0", viewportFit: "cover" };
 

@@ -66,7 +66,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
     <>
       <Wald beiHalt={setHalt} pause={!!(konto || orga || offen)} />
       <header className="titel">
-        <h1><span>Weihnachts</span><span>wanderung</span></h1>
+        <h1><span>Rauhnacht</span><span>Wandern</span></h1>
         <p className="unter">Einmal im Jahr, immer rund um Bamberg. Am 27. Dezember 2026 waren wir 60 Leute.</p>
         <div className="knoepfe gross-nur">
           <button className="knopf" onClick={foto}>Fotos hochladen</button>
