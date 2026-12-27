@@ -106,8 +106,9 @@ export const DELETE = route(async (req) => {
     await fehlversuch("mail:" + n.email);
     return fehler("Das Passwort stimmt nicht.", 401);
   }
-  const { rows } = await db.query("select id, url from foto where nutzer = $1", [n.id]);
-  if (rows.length) await del(rows.map((f) => f.url));
+  const { rows } = await db.query("select url, video, roh from foto where nutzer = $1", [n.id]);
+  const dateien = rows.flatMap((f) => [f.url, f.video, f.roh]).filter(Boolean);
+  if (dateien.length) await del(dateien);
   await db.query("delete from foto where nutzer = $1", [n.id]);
   await sitzungBeenden();
   await db.query("delete from nutzer where id = $1", [n.id]);

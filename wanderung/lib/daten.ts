@@ -8,6 +8,12 @@ export type Foto = {
   w: number;
   h: number;
   fest?: boolean;
+  /** Bei Videos ist `url` das Vorschaubild */
+  video?: string | null;
+  dauer?: number | null;
+  art?: "bild" | "video";
+  stand?: "fertig" | "arbeitet" | "fehler";
+  fehler?: string | null;
 };
 
 // Neue Tour? Einfach eine Zeile ergänzen.
@@ -18,6 +24,23 @@ export const TOUREN = [
   { jahr: 2023, ziel: "Leidingshofer Tal" },
   { jahr: 2022, ziel: "Trockental" },
 ];
+
+/** Jahr unbekannt */
+export const FRUEHER = 0;
+/** Die Schilder in der Galerie. Unter "Früher" hängt alles, wozu oben keine Tour steht. */
+export const ALBEN = [...TOUREN, { jahr: FRUEHER, ziel: "Ältere Touren" }];
+export const album = (j: number) => (TOUREN.some((t) => t.jahr === j) ? j : FRUEHER);
+const ERSTE = TOUREN[TOUREN.length - 1].jahr, AB = 1990;
+/** Alles, was man beim Hochladen als Jahr angeben kann */
+export const JAHRE = [
+  ...TOUREN.map((t) => ({ jahr: t.jahr as number, name: `${t.jahr}: ${t.ziel}` })),
+  ...Array.from({ length: ERSTE - AB }, (_, i) => ({ jahr: ERSTE - 1 - i, name: String(ERSTE - 1 - i) })),
+  { jahr: FRUEHER, name: "Jahr unbekannt" },
+];
+export const jahrText = (j: number) => (j === FRUEHER ? "Früher" : String(j));
+export const albumText = (a: { jahr: number; ziel: string }) => (a.jahr === FRUEHER ? a.ziel : `${a.jahr}: ${a.ziel}`);
+/** Größte Datei beim Hochladen */
+export const MAX_MB = 1000;
 
 // Reihenfolge = Reihenfolge am Weg im 3D-Wald. weg: false zeigt das Bild nur in der Galerie.
 // Wie ein Bild am Weg gezeigt wird, steht in components/Stationen.ts (eine Bauart pro Datei).

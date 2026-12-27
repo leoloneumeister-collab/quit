@@ -28,9 +28,9 @@ export async function auswertung(z: Zeitraum) {
         coalesce(percentile_cont(0.5) within group (order by sekunden), 0)::int as dauer,
         (select count(*)::int from besuch where zuletzt > now() - interval '45 seconds') as jetzt
        from besuch where beginn >= ${ab}`),
-    q<{ konten: number; neu: number; fotos: number; fotosneu: number; offen: number; stempel: number }>(
+    q<{ konten: number; neu: number; fotos: number; fotosneu: number; videos: number; offen: number; stempel: number }>(
       `select (select count(*)::int from nutzer) as konten, (select count(*)::int from nutzer where erstellt >= ${ab}) as neu,
-        (select count(*)::int from foto) as fotos, (select count(*)::int from foto where erstellt >= ${ab}) as fotosneu,
+        (select count(*)::int from foto) as fotos, (select count(*)::int from foto where erstellt >= ${ab}) as fotosneu, (select count(*)::int from foto where art = 'video') as videos,
         (select count(*)::int from stempel where bestaetigt is null) as offen, (select count(*)::int from stempel where bestaetigt is not null) as stempel`),
     q<Zaehler & { leute: number }>(reihe),
     q<{ station: number; n: number }>(`select station, count(*)::int as n from besuch where beginn >= ${ab} group by 1`),
@@ -53,7 +53,7 @@ export async function auswertung(z: Zeitraum) {
     q<{ wann: string; wer: string; was: string }>(
       `select to_char(zeit ${berlin}, 'DD.MM. HH24:MI') as wann, wer, was from (
          select erstellt as zeit, name as wer, 'hat ein Konto angelegt' as was from nutzer
-         union all select erstellt, coalesce(nullif(name, ''), 'Jemand'), case when typ = 'pass' then 'hat einen Pass hochgeladen' else 'hat ein Foto von ' || jahr || ' hochgeladen' end from foto
+         union all select erstellt, coalesce(nullif(name, ''), 'Jemand'), case when typ = 'pass' then 'hat einen Pass hochgeladen' else case when art = 'video' then 'hat ein Video' else 'hat ein Foto' end || case when jahr = 0 then ' von früher' else ' von ' || jahr end || ' hochgeladen' end from foto
          union all select s.angefragt, n.name, 'wartet auf den Stempel ' || s.jahr from stempel s join nutzer n on n.id = s.nutzer where s.bestaetigt is null
          union all select s.bestaetigt, n.name, 'hat den Stempel ' || s.jahr || ' bekommen' from stempel s join nutzer n on n.id = s.nutzer where s.bestaetigt is not null
        ) x order by zeit desc limit 20`),

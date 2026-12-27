@@ -14,3 +14,9 @@ Umgebungsvariablen: `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `WANDER_CODE` (Kont
 Zählung: `lib/spur.ts` (Browser), `app/api/spur` (Server), Auswertung unter `/admin`. Ohne Cookies, die IP wird nur mit täglich gelöschtem Salz gehasht.
 
 Veröffentlichen: `npx vercel deploy --prod`
+
+## Fotos und Videos
+
+- Fotos wandelt der Browser in ein kleines JPEG um (auch HEIC und Kamera-Rohdateien). Was er nicht lesen kann und alle Videos gehen direkt in den Speicher unter `roh/`, höchstens 1000 MB pro Datei.
+- `app/api/medien` macht daraus mit ffmpeg (`lib/umwandeln.ts`) ein MP4 mit Vorschaubild, löscht die Rohdatei und entfernt Standortdaten. Bis dahin sieht den Beitrag nur, wer ihn hochgeladen hat.
+- Das Jahr wird aus dem Aufnahmedatum vorgeschlagen und lässt sich vor und nach dem Hochladen ändern. Jahre ohne Eintrag in `TOUREN` hängen unter "Früher".

@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { STARTFOTOS, TOUREN, WEG, type Foto, type Ich } from "@/lib/daten";
+import { STARTFOTOS, TOUREN, album, WEG, type Foto, type Ich } from "@/lib/daten";
 import { api } from "@/lib/browser";
 import { spur, spurStarten, spurStation } from "@/lib/spur";
 import Galerie, { Gross } from "./Galerie";
@@ -14,7 +14,7 @@ const Wald = dynamic(() => import("./Wald"), { ssr: false });
 type Auftrag = { jahr: number; typ: Foto["typ"] };
 
 export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; start: Ich | null }) {
-  const [neu, setNeu] = useState<Foto[]>([]);
+  const [liste, setListe] = useState(hochgeladen);
   const [weg, setWeg] = useState<string[]>([]);
   const [halt, setHalt] = useState(-1);
   const [jahr, setJahr] = useState(TOUREN[0].jahr);
@@ -26,8 +26,18 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
   const [offen, setOffen] = useState<Auftrag | null>(null);
   const wartet = useRef<Auftrag | null>(null);
 
-  const ids = new Set(neu.map((f) => f.id));
-  const alle = [...neu, ...hochgeladen.filter((f) => !ids.has(f.id)), ...STARTFOTOS].filter((f) => !weg.includes(f.id));
+  const alle = [...liste, ...STARTFOTOS].filter((f) => !weg.includes(f.id));
+  const geaendert = (f: Foto) => setListe((l) => l.map((x) => (x.id === f.id ? f : x)));
+
+  // Solange eigene Videos umgewandelt werden, regelmäßig nachsehen
+  const arbeitet = liste.some((f) => f.stand === "arbeitet");
+  useEffect(() => {
+    if (!arbeitet) return;
+    const t = setInterval(() => {
+      if (!document.hidden) api<{ fotos: Foto[] }>("GET", "/api/fotos").then((a) => setListe(a.fotos)).catch(() => {});
+    }, 5000);
+    return () => clearInterval(t);
+  }, [arbeitet]);
 
   useEffect(() => {
     if (new URLSearchParams(location.search).has("neu")) setKonto({ modus: "neuespasswort" });
@@ -77,7 +87,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
   // Fotos am Weg: erst die Stationen, am Feuer kommen die Uploads dazu
   const wegFotos = [
     ...WEG.map((w) => STARTFOTOS.find((f) => f.id === w.datei)!),
-    ...hochgeladen.filter((f) => f.typ === "foto" && !weg.includes(f.id)),
+    ...liste.filter((f) => f.typ === "foto" && f.url && !weg.includes(f.id)),
   ];
   const wegIndex = wegFotos.findIndex((f) => f.id === amWeg);
   const tippen = (e: React.MouseEvent) => {
@@ -88,12 +98,12 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
 
   return (
     <>
-      <Wald treffer={treffer} beiHalt={setHalt} pause={!!(konto || orga || offen) || amWeg !== null} hochgeladen={hochgeladen.filter((f) => f.typ === "foto")} />
+      <Wald treffer={treffer} beiHalt={setHalt} pause={!!(konto || orga || offen) || amWeg !== null} hochgeladen={hochgeladen.filter((f) => f.typ === "foto" && f.url)} />
       <header className="titel">
         <h1><span>Rauhnacht</span><span>Wandern</span></h1>
         <p className="unter">Einmal im Jahr, immer rund um Bamberg. Am 27. Dezember 2026 waren wir 60 Leute.</p>
         <div className="knoepfe gross-nur">
-          <button className="knopf" onClick={foto}>Fotos hochladen</button>
+          <button className="knopf" onClick={foto}>Fotos und Videos hochladen</button>
           <a className="knopf leise" href="#fotos">Alle Fotos ansehen</a>
         </div>
       </header>
@@ -120,7 +130,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
         <Galerie
           fotos={alle} ich={ich} jahr={jahr} setJahr={setJahr}
           hochladen={(j, typ) => hochladen({ jahr: j, typ })}
-          entfernt={(id) => setWeg((w) => [...w, id])}
+          entfernt={(id) => setWeg((w) => [...w, id])} geaendert={geaendert}
         />
         <Tourenpass
           ich={ich} setIch={setIch} anmelden={() => setKonto({ modus: "registrieren", danach: "Mit einem Konto geht dein Pass nicht mehr verloren." })}
@@ -139,7 +149,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
 
       {wegIndex >= 0 && (
         <Gross
-          foto={wegFotos[wegIndex]} ich={ich} zu={() => setAmWeg(null)}
+          foto={wegFotos[wegIndex]} geaendert={geaendert} ich={ich} zu={() => setAmWeg(null)}
           weiter={(d) => setAmWeg(wegFotos[(wegIndex + d + wegFotos.length) % wegFotos.length].id)}
           entfernt={(id) => { setAmWeg(null); setWeg((w) => [...w, id]); }}
         />
@@ -149,7 +159,7 @@ export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; sta
       {offen && (
         <Hochladen
           start={offen} zu={() => setOffen(null)}
-          fertig={(f) => { setNeu((n) => [f, ...n]); setJahr(f.jahr); setIch((i) => i && { ...i, fotos: [...i.fotos, f.id] }); }}
+          fertig={(f) => { setListe((l) => [f, ...l]); setJahr(album(f.jahr)); setIch((i) => i && { ...i, fotos: [...i.fotos, f.id] }); }}
         />
       )}
     </>

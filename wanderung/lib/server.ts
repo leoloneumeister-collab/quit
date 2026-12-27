@@ -121,7 +121,13 @@ export async function ichDaten(): Promise<Ich | null> {
   };
 }
 
+const FELDER = "id, url, jahr, name, text, typ, w, h, art, video, dauer, fehler, case when stand = 'arbeitet' and erstellt < now() - interval '15 minutes' then 'fehler' else stand end as stand";
+/** Was noch umgewandelt wird, sieht nur, wer es hochgeladen hat. */
 export async function alleFotos(): Promise<Foto[]> {
-  const { rows } = await db.query("select id, url, jahr, name, text, typ, w, h from foto order by erstellt desc");
+  const n = await angemeldet();
+  const { rows } = await db.query(`select ${FELDER} from foto where stand = 'fertig' or nutzer = $1 order by erstellt desc`, [n?.id ?? null]);
   return rows;
+}
+export async function einFoto(id: string): Promise<Foto> {
+  return (await db.query(`select ${FELDER} from foto where id = $1`, [id])).rows[0];
 }

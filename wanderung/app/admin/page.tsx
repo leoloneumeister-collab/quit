@@ -39,7 +39,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <Zahl name="Besucher" wert={a.kopf.besucher} dazu={z === "heute" ? "verschiedene Geräte" : "Geräte, pro Tag gezählt"} />
         <Zahl name="Besuche" wert={n} dazu={`typisch ${dauer(a.kopf.dauer)} lang`} />
         <Zahl name="Konten" wert={a.bestand.konten} dazu={`${a.bestand.neu} neu im Zeitraum`} />
-        <Zahl name="Hochgeladene Fotos" wert={a.bestand.fotos} dazu={`${a.bestand.fotosneu} neu im Zeitraum`} />
+        <Zahl name="Fotos und Videos" wert={a.bestand.fotos} dazu={`${a.bestand.videos} Videos, ${a.bestand.fotosneu} neu im Zeitraum`} />
         <Zahl name="Stempel" wert={a.bestand.stempel} dazu={a.bestand.offen === 1 ? "1 wartet noch" : `${a.bestand.offen} warten noch`} />
       </dl>
 

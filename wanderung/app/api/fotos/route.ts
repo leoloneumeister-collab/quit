@@ -1,20 +1,7 @@
 import { del, put } from "@vercel/blob";
-import { TOUREN, type Foto } from "@/lib/daten";
-import { alleFotos, angemeldet, db, fehler, inhalt, kurz, loeschSchluessel, route } from "@/lib/server";
-
-/** Echte Größe aus den JPEG-Daten. Alles, was kein JPEG ist, ergibt null. */
-function jpegGroesse(b: Buffer) {
-  if (b.length < 4 || b.readUInt16BE(0) !== 0xffd8) return null;
-  let i = 2;
-  while (i + 9 < b.length) {
-    if (b[i] !== 0xff) return null;
-    const m = b[i + 1];
-    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m))
-      return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
-    i += 2 + b.readUInt16BE(i + 2);
-  }
-  return null;
-}
+import { JAHRE, type Foto } from "@/lib/daten";
+import { alleFotos, angemeldet, db, einFoto, fehler, inhalt, kurz, loeschSchluessel, route } from "@/lib/server";
+import { jpegGroesse } from "@/lib/umwandeln";
 
 export const GET = route(async () => Response.json({ fotos: await alleFotos() }));
 
@@ -25,7 +12,7 @@ export const POST = route(async (req) => {
   const form = await req.formData().catch(() => null);
   if (!form) return fehler("Das Foto kam nicht vollständig an.", 400);
   const jahr = Number(form.get("jahr"));
-  if (!TOUREN.some((t) => t.jahr === jahr)) return fehler("Bitte ein Jahr auswählen.", 400);
+  if (!JAHRE.some((t) => t.jahr === jahr)) return fehler("Bitte ein Jahr auswählen.", 400);
   const datei = form.get("datei");
   if (!(datei instanceof File) || datei.size > 4_000_000) return fehler("Das Foto fehlt oder ist zu groß.", 400);
   const daten = Buffer.from(await datei.arrayBuffer());
@@ -59,12 +46,25 @@ export const DELETE = route(async (req) => {
   const { id, schluessel } = await inhalt(req);
   if (typeof id !== "string") return fehler("Foto nicht gefunden.", 404);
   const n = await angemeldet();
-  const { rows } = await db.query("select url, nutzer from foto where id = $1", [id]);
+  const { rows } = await db.query("select url, video, roh, nutzer from foto where id = $1", [id]);
   if (!rows[0]) return fehler("Das Foto ist schon weg.", 404);
   const darf = n && (n.rolle === "orga" || rows[0].nutzer === n.id);
   const alt = !rows[0].nutzer && !!process.env.ADMIN_CODE && schluessel === loeschSchluessel(id);
   if (!darf && !alt) return fehler("Das Foto kann nur löschen, wer es hochgeladen hat, oder die Organisation.", 403);
-  await del(rows[0].url);
+  const dateien = [rows[0].url, rows[0].video, rows[0].roh].filter(Boolean);
+  if (dateien.length) await del(dateien);
   await db.query("delete from foto where id = $1", [id]);
   return Response.json({ ok: true });
+});
+
+/** Jahr oder Text nachträglich ändern */
+export const PATCH = route(async (req) => {
+  const n = await angemeldet();
+  if (!n) return fehler("Bitte melde dich an.", 401);
+  const d = await inhalt(req);
+  if (!JAHRE.some((t) => t.jahr === d.jahr)) return fehler("Bitte ein Jahr auswählen.", 400);
+  const { rowCount } = await db.query("update foto set jahr = $2, text = $3 where id = $1 and (nutzer = $4 or $5)",
+    [String(d.id), d.jahr, kurz(d.text, 120), n.id, n.rolle === "orga"]);
+  if (!rowCount) return fehler("Das kann nur ändern, wer es hochgeladen hat, oder die Organisation.", 403);
+  return Response.json({ foto: await einFoto(String(d.id)) });
 });

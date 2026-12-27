@@ -78,3 +78,11 @@ create table if not exists ereignis (
 );
 create index if not exists ereignis_besuch on ereignis (besuch);
 create index if not exists ereignis_art on ereignis (art, zeit);
+
+-- Videos und Formate, die erst umgewandelt werden müssen
+alter table foto add column if not exists art text not null default 'bild';
+alter table foto add column if not exists video text;
+alter table foto add column if not exists dauer int;
+alter table foto add column if not exists stand text not null default 'fertig';
+alter table foto add column if not exists fehler text;
+alter table foto add column if not exists roh text unique;
