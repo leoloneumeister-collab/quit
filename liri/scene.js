@@ -72,61 +72,121 @@ function heartGeometry() {
   return new THREE.ExtrudeGeometry(s, { depth: 0.35, bevelThickness: 0.18, bevelSize: 0.14, bevelSegments: 6, curveSegments: 24 }).center();
 }
 
+// Letters are drawn by hand, so no font file is needed. Units: baseline at y=0.
+function box(x, y, w, h, r = 0.12) {
+  const s = new THREE.Shape();
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+function letterShapes() {
+  const L = new THREE.Shape();
+  L.moveTo(0, 0); L.lineTo(2.1, 0); L.lineTo(2.1, 0.75); L.lineTo(0.85, 0.75);
+  L.lineTo(0.85, 3.3); L.lineTo(0, 3.3); L.lineTo(0, 0);
+  const r = new THREE.Shape();
+  r.moveTo(0, 0); r.lineTo(0.82, 0); r.lineTo(0.82, 1.2);
+  r.bezierCurveTo(0.85, 1.65, 1.15, 1.75, 1.6, 1.65);
+  r.lineTo(1.6, 2.4);
+  r.bezierCurveTo(1.25, 2.45, 0.95, 2.25, 0.78, 1.95);
+  r.lineTo(0.78, 2.35); r.lineTo(0, 2.35); r.lineTo(0, 0);
+  // [shape, x position, width]
+  return [[L, 0, 2.1], [box(0, 0, 0.82, 2.35), 2.4, 0.82], [r, 3.5, 1.6], [box(0, 0, 0.82, 2.35), 5.4, 0.82]];
+}
+
+const clamp = THREE.MathUtils.clamp;
+const ease = (v) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
+
 export function start(config) {
   const canvas = document.querySelector('#scene');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-  camera.position.z = 12;
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+  camera.position.z = 14;
 
-  scene.add(new THREE.HemisphereLight('#ffd6ec', '#2a1055', 2.2));
-  const key = new THREE.DirectionalLight('#ffffff', 2.5); key.position.set(3, 5, 6); scene.add(key);
-  const rim = new THREE.PointLight('#8b6cff', 60); rim.position.set(-5, -2, 3); scene.add(rim);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#c78bb8', 2));
+  const key = new THREE.DirectionalLight('#ffffff', 2);
+  key.position.set(3, 8, 7);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.radius = 8;
+  Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 });
+  scene.add(key);
 
-  // Hero stack of cards
-  const stack = new THREE.Group();
+  const gloss = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const plum = gloss('#5a0f4a');
+  const pink = gloss('#ff4f9e');
+
+  // The name
+  const word = new THREE.Group();
+  const letters = letterShapes().map(([shape, x, w]) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.7, bevelThickness: 0.1, bevelSize: 0.07, bevelSegments: 5, curveSegments: 24 });
+    g.translate(-w / 2, 0, -0.35);
+    const m = new THREE.Mesh(g, plum);
+    m.position.x = x + w / 2 - 3.11;
+    m.castShadow = true;
+    word.add(m);
+    return m;
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), new THREE.ShadowMaterial({ opacity: 0.16 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.09;
+  floor.receiveShadow = true;
+  word.add(floor);
+  scene.add(word);
+
+  // Mascot: a heart with eyes, sitting as the dot on the last "i"
+  const heartGeo = heartGeometry();
+  const mascot = new THREE.Group();
+  const body = new THREE.Mesh(heartGeo, pink);
+  body.scale.setScalar(0.58);
+  body.castShadow = true;
+  mascot.add(body);
+  const eyes = [-0.2, 0.2].map((x) => {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 20), plum);
+    e.position.set(x, 0.08, 0.34);
+    e.scale.y = 1.5;
+    mascot.add(e);
+    return e;
+  });
+  scene.add(mascot);
+
+  // Cards that rise while the letters fall
   const geo = new THREE.PlaneGeometry(2.5, 3.5);
+  const stack = new THREE.Group();
   const cards = config.cards.map((c, i) => {
     const m = new THREE.Mesh(geo, foil(face(i ? c.title : config.name, c.colors, i ? '' : config.photos[0])));
-    const k = i === 0 ? 0 : i === 1 ? -1 : 1;
-    m.position.set(k * 1.35, i ? -0.25 : 0.1, i ? -0.8 : 0.3);
-    m.rotation.z = -k * 0.2;
+    m.castShadow = true;
     stack.add(m);
     return m;
   });
   scene.add(stack);
 
-  // Glossy hearts and coins drifting through the whole page
-  const heartMat = new THREE.MeshPhysicalMaterial({ color: '#ff5fa8', roughness: 0.18, metalness: 0.25, clearcoat: 1 });
-  const coinMat = new THREE.MeshStandardMaterial({ color: '#ffcb5c', roughness: 0.3, metalness: 0.8, emissive: '#5a3300' });
-  const heart = heartGeometry();
+  // A few hearts and coins at the edges
+  const coinMat = gloss('#ffc44d');
   const coin = new THREE.CylinderGeometry(1, 1, 0.22, 40).rotateX(Math.PI / 2);
-  const floaters = Array.from({ length: 26 }, (_, i) => {
-    const m = new THREE.Mesh(i % 2 ? coin : heart, i % 2 ? coinMat : heartMat);
-    m.scale.setScalar(rand(0.12, 0.38));
-    const x = (i % 4 < 2 ? -1 : 1) * rand(2.5, 8);
-    m.position.set(x, rand(-18, 6), rand(-6, 1));
-    m.userData = { y: m.position.y, spin: rand(0.2, 0.9), phase: rand(0, 6) };
+  const floaters = Array.from({ length: 12 }, (_, i) => {
+    const m = new THREE.Mesh(i % 2 ? coin : heartGeo, i % 2 ? coinMat : pink);
+    m.scale.setScalar(rand(0.14, 0.3));
+    m.userData = { side: i % 4 < 2 ? -1 : 1, spread: rand(0.8, 0.98), y: rand(-14, 3), z: rand(-3, 0), spin: rand(0.3, 0.9), phase: rand(0, 6) };
     scene.add(m);
     return m;
   });
 
-  const pts = new Float32Array(900 * 3);
-  for (let i = 0; i < pts.length; i += 3) pts.set([rand(-14, 14), rand(-24, 10), rand(-12, 0)], i);
-  const stars = new THREE.Points(
-    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pts, 3)),
-    new THREE.PointsMaterial({ color: '#ffc4e4', size: 0.04, transparent: true, opacity: 0.8 }),
-  );
-  scene.add(stars);
-
-  let wide = true;
+  let halfW = 8, halfH = 4.4, fit = 1;
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
-    wide = w / h > 1;
-    stack.scale.setScalar(wide ? 1 : 0.58);
+    halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
+    halfW = halfH * camera.aspect;
+    fit = Math.min((halfH * 2 * 0.38) / 3.3, (halfW * 2 * 0.86) / 6.3);
   };
   addEventListener('resize', resize); resize();
 
@@ -134,28 +194,57 @@ export function start(config) {
   addEventListener('pointermove', (e) => mouse.set(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5));
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let scroll = 0;
+  let scroll = scrollY / innerHeight;
   renderer.setAnimationLoop((ms) => {
     const t = still.matches ? 0 : ms / 1000;
-    const page = scrollY / innerHeight;
-    scroll += (page - scroll) * 0.08;
+    scroll += (scrollY / innerHeight - scroll) * 0.1;
 
-    // Camera dives down as you scroll, the card stack spins away
-    camera.position.y += (-scroll * 4 - mouse.y * 0.8 - camera.position.y) * 0.1;
-    camera.position.x += (mouse.x * 1.2 - camera.position.x) * 0.05;
-    stack.position.set(wide ? 2.9 : 0.15, (wide ? 0 : 2.15) + Math.sin(t) * 0.12 - scroll * 1.5, -scroll * 4);
-    stack.rotation.y = Math.sin(t * 0.5) * 0.3 + mouse.x * 0.7 + scroll * Math.PI * 1.5;
-    stack.rotation.x = mouse.y * 0.3;
-    stack.visible = scroll < 1.2;
-    cards.forEach((c) => (c.material.uniforms.time.value = t));
+    // 0 to 0.8 screens: letters tip over, one after another
+    const wordY = -halfH * 0.04;
+    // fallen letters drop out of view before the cards arrive
+    word.position.set(0, wordY - ease((scroll - 0.45) / 0.3) * halfH * 2, 0);
+    word.scale.setScalar(fit);
+    word.rotation.set(0.04 + mouse.y * 0.12, mouse.x * 0.3, 0);
+    letters.forEach((m, i) => {
+      const fall = ease((scroll - i * 0.08) / 0.55);
+      const intro = still.matches ? 1 : ease(ms / 900 - i * 0.18);
+      m.rotation.x = -fall * Math.PI / 2;
+      m.position.y = (1 - intro) * 7;
+    });
+    word.visible = scroll < 0.8;
+
+    // Mascot hops on the "i", jumps away on scroll, blinks now and then
+    const jump = ease(scroll / 0.8);
+    mascot.position.set(
+      (5.81 - 3.11) * fit + jump * fit * 0.5,
+      wordY + (2.95 + Math.abs(Math.sin(t * 2.4)) * 0.3 + jump * 1.5) * fit,
+      jump * 1.5,
+    );
+    mascot.scale.setScalar(fit);
+    mascot.rotation.y = mouse.x * 0.8 + jump * Math.PI * 2;
+    mascot.visible = scroll < 0.8;
+    eyes.forEach((e) => (e.scale.y = t % 3.5 > 3.35 ? 0.2 : 1.5));
+
+    // 0.3 to 1: cards fly up and fan out. After 1.4 they leave.
+    const rise = ease((scroll - 0.5) / 0.5);
+    const leave = ease((scroll - 1.35) / 0.55);
+    const cardScale = Math.min(1.25, (halfW * 2 * 0.9) / 6);
+    stack.position.set(0, -halfH * 2 * (1 - rise) + halfH * 2.4 * leave, 0.5);
+    stack.scale.setScalar(cardScale);
+    stack.rotation.y = mouse.x * 0.5 + (1 - rise) * Math.PI * 2;
+    stack.visible = rise > 0.01 && leave < 0.99;
+    cards.forEach((c, i) => {
+      const k = i === 0 ? 0 : i === 1 ? -1 : 1;
+      c.position.set(k * 1.75 * rise, Math.sin(t * 1.2 + i) * 0.08 - Math.abs(k) * 0.3, -Math.abs(k) * 0.6 + (k ? 0 : 0.3));
+      c.rotation.set(mouse.y * 0.3, k * -0.22 * rise, k * -0.14 * rise);
+      c.material.uniforms.time.value = t;
+    });
 
     for (const f of floaters) {
-      const { y, spin, phase } = f.userData;
-      f.position.y = y + Math.sin(t * spin + phase) * 0.5;
-      f.rotation.y = t * spin + phase;
-      f.rotation.z = Math.sin(t * spin * 0.5 + phase) * 0.3;
+      const { side, spread, y, z, spin, phase } = f.userData;
+      f.position.set(side * halfW * spread, y + scroll * 3 + Math.sin(t * spin + phase) * 0.4, z);
+      f.rotation.set(0, t * spin + phase, Math.sin(t * spin * 0.5 + phase) * 0.3);
     }
-    stars.rotation.y = Math.sin(t * 0.05) * 0.1;
     renderer.render(scene, camera);
   });
 }

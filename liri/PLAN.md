@@ -2,7 +2,7 @@
 
 ## 0. Before any more building
 - **Is it really Liri?** Short video call. Her chat replies repeat your words back and ask little, which is how chatbots and agency chatters often sound. Not proof, but check.
-- **Written agreement:** who owns the code, your share (suggestion: 15-25% of site revenue, or fixed fee plus smaller share), who pays fees, how either side can quit. "Chip in later" is not an agreement.
+- **Written agreement:** who owns the code, what you get, who pays fees, how either side can quit. Your own site lists a 3D scroll site at €1,999 plus hosting from €19 a month. If you skip that fee, ask for a clear share (suggestion: 15-25% of site revenue). "Chip in later" is not an agreement.
 - **Proof she is 18+ and owns her content** (ID check, written consent for every use).
 
 ## 1. Phases

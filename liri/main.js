@@ -57,4 +57,13 @@ if (seen) enter();
 $('#yes').addEventListener('click', () => { try { localStorage.setItem('adult', '1'); } catch {} enter(); });
 
 // 3D is decoration: if WebGL is missing, the page still works.
-import('./scene.js').then((m) => m.start(config)).catch((e) => console.warn('3D off:', e));
+import('./scene.js').then((m) => { m.start(config); document.body.classList.add('has3d'); }).catch((e) => console.warn('3D off:', e));
+
+// Hero text fades out so the 3D has the stage
+const intro = $('.intro');
+addEventListener('scroll', () => {
+  const o = document.body.classList.contains('has3d') ? Math.max(0, 1 - scrollY / (innerHeight * 0.3)) : 1;
+  intro.style.opacity = o;
+  intro.style.visibility = o ? '' : 'hidden';
+  $('.hint').style.opacity = o;
+}, { passive: true });
