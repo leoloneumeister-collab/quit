@@ -1,18 +1,19 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { TOUREN, type Foto } from "@/lib/daten";
-import { lesen, neigen, schreiben } from "@/lib/browser";
+import { TOUREN, type Foto, type Ich } from "@/lib/daten";
+import { api, lesen, neigen } from "@/lib/browser";
 
 type Props = {
   fotos: Foto[];
   jahr: number;
+  ich: Ich | null;
   setJahr: (j: number) => void;
   hochladen: (jahr: number, typ: Foto["typ"]) => void;
   entfernt: (id: string) => void;
 };
 
-export default function Galerie({ fotos, jahr, setJahr, hochladen, entfernt }: Props) {
+export default function Galerie({ fotos, ich, jahr, setJahr, hochladen, entfernt }: Props) {
   const [typ, setTyp] = useState<Foto["typ"]>("foto");
   const [gross, setGross] = useState<string | null>(null);
   const sichtbar = fotos.filter((f) => (typ === "pass" ? f.typ === "pass" : f.typ === "foto" && f.jahr === jahr));
@@ -53,8 +54,8 @@ export default function Galerie({ fotos, jahr, setJahr, hochladen, entfernt }: P
         <ul className={`bilder ${typ}`} key={typ + jahr}>
           {sichtbar.map((f, i) => (
             <li key={f.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
-              <button className="abzug" onClick={() => setGross(f.id)} onPointerMove={neigen} onPointerLeave={neigen} aria-label={`Groß ansehen: ${f.text || "Foto"}`}>
-                <Image src={f.url} width={f.w} height={f.h} alt="" sizes="(max-width: 760px) 50vw, 400px" />
+              <button className="abzug" onClick={() => setGross(f.id)} onPointerMove={(e) => neigen(e)} onPointerLeave={(e) => neigen(e)} aria-label={`Groß ansehen: ${f.text || "Foto"}`}>
+                <Image src={f.url} width={f.w} height={f.h} alt="" sizes="(max-width: 760px) 50vw, 400px" decoding="async" />
                 {(f.text || f.name) && <span className="zeile">{f.text}{f.name && <em>{f.name}</em>}</span>}
               </button>
             </li>
@@ -63,7 +64,7 @@ export default function Galerie({ fotos, jahr, setJahr, hochladen, entfernt }: P
       )}
       {index >= 0 && (
         <Gross
-          foto={sichtbar[index]} zu={() => setGross(null)}
+          foto={sichtbar[index]} ich={ich} zu={() => setGross(null)}
           weiter={(d) => setGross(sichtbar[(index + d + sichtbar.length) % sichtbar.length].id)}
           entfernt={(id) => { setGross(null); entfernt(id); }}
         />
@@ -72,14 +73,14 @@ export default function Galerie({ fotos, jahr, setJahr, hochladen, entfernt }: P
   );
 }
 
-function Gross({ foto, zu, weiter, entfernt }: { foto: Foto; zu: () => void; weiter: (d: number) => void; entfernt: (id: string) => void }) {
+function Gross({ foto, ich, zu, weiter, entfernt }: { foto: Foto; ich: Ich | null; zu: () => void; weiter: (d: number) => void; entfernt: (id: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const wisch = useRef(0);
   const [frage, setFrage] = useState(false);
-  const [code, setCode] = useState("");
   const [meldung, setMeldung] = useState("");
   const [laeuft, setLaeuft] = useState(false);
   const schluessel = lesen<Record<string, string>>("meine", {})[foto.id];
+  const darf = !foto.fest && (ich?.orga || ich?.fotos.includes(foto.id) || !!schluessel);
 
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { setFrage(false); setMeldung(""); }, [foto.id]);
@@ -89,17 +90,10 @@ function Gross({ foto, zu, weiter, entfernt }: { foto: Foto; zu: () => void; wei
     setLaeuft(true);
     setMeldung("");
     try {
-      const r = await fetch("/api/fotos", {
-        method: "DELETE", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: foto.id, schluessel, code }),
-      });
-      if (!r.ok) throw new Error((await r.json()).fehler);
-      const m = lesen<Record<string, string>>("meine", {});
-      delete m[foto.id];
-      schreiben("meine", m);
+      await api("DELETE", "/api/fotos", { id: foto.id, schluessel });
       entfernt(foto.id);
     } catch (x) {
-      setMeldung(x instanceof Error && x.message ? x.message : "Keine Verbindung. Bitte nochmal versuchen.");
+      setMeldung((x as Error).message);
       setLaeuft(false);
     }
   }
@@ -127,14 +121,12 @@ function Gross({ foto, zu, weiter, entfernt }: { foto: Foto; zu: () => void; wei
       <div className="gross-leiste">
         <button className="knopf leise" onClick={() => weiter(-1)}>Zurück</button>
         <button className="knopf leise" onClick={() => weiter(1)}>Weiter</button>
-        {!foto.fest && !frage && <button className="knopf leise" onClick={() => setFrage(true)}>Löschen</button>}
+        {darf && !frage && <button className="knopf leise" onClick={() => setFrage(true)}>Löschen</button>}
         <button className="knopf" onClick={() => ref.current?.close()}>Schließen</button>
       </div>
       {frage && (
         <form className="loeschen" onSubmit={loeschen}>
-          {schluessel ? <p>Dein Foto wirklich löschen?</p> : (
-            <label>Code der Organisation<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" required /></label>
-          )}
+          <p>Dieses Foto wirklich löschen?</p>
           <button className="knopf" disabled={laeuft}>{laeuft ? "Wird gelöscht" : "Foto löschen"}</button>
         </form>
       )}

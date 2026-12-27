@@ -1,47 +1,85 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
-import { STARTFOTOS, TOUREN, WEG, type Foto } from "@/lib/daten";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { STARTFOTOS, TOUREN, WEG, type Foto, type Ich } from "@/lib/daten";
+import { api } from "@/lib/browser";
 import Galerie from "./Galerie";
 import Hochladen from "./Hochladen";
+import Konto, { type Modus } from "./Konto";
+import Orga from "./Orga";
 import Tourenpass from "./Tourenpass";
 
 const Wald = dynamic(() => import("./Wald"), { ssr: false });
+type Auftrag = { jahr: number; typ: Foto["typ"] };
 
-export default function Seite({ hochgeladen }: { hochgeladen: Foto[] }) {
+export default function Seite({ hochgeladen, start }: { hochgeladen: Foto[]; start: Ich | null }) {
   const [neu, setNeu] = useState<Foto[]>([]);
   const [weg, setWeg] = useState<string[]>([]);
   const [halt, setHalt] = useState(-1);
-  const [offen, setOffen] = useState<{ jahr: number; typ: Foto["typ"] } | null>(null);
   const [jahr, setJahr] = useState(TOUREN[0].jahr);
+  const [ich, setIch] = useState(start);
+  const [konto, setKonto] = useState<{ modus: Modus; danach?: string } | null>(null);
+  const [orga, setOrga] = useState(false);
+  const [offen, setOffen] = useState<Auftrag | null>(null);
+  const wartet = useRef<Auftrag | null>(null);
 
   const ids = new Set(neu.map((f) => f.id));
   const alle = [...neu, ...hochgeladen.filter((f) => !ids.has(f.id)), ...STARTFOTOS].filter((f) => !weg.includes(f.id));
 
-  // Abschnitte klappen beim Scrollen räumlich auf
   useEffect(() => {
-    const io = new IntersectionObserver((e) => e.forEach((x) => x.isIntersecting && x.target.classList.add("da")), { threshold: 0.12 });
+    if (new URLSearchParams(location.search).has("neu")) setKonto({ modus: "neuespasswort" });
+    // Abschnitte klappen beim Scrollen räumlich auf, danach ist der Beobachter fertig damit
+    const io = new IntersectionObserver((e) => e.forEach((x) => {
+      if (x.isIntersecting) { x.target.classList.add("da"); io.unobserve(x.target); }
+    }), { threshold: 0.12 });
     document.querySelectorAll(".auf").forEach((x) => io.observe(x));
     return () => io.disconnect();
   }, []);
 
+  // Beim Zurückkehren in die App nach neuen Stempeln schauen
+  const drin = !!ich;
+  const laden = useCallback(() => {
+    api<{ ich: Ich | null }>("GET", "/api/konto").then((a) => setIch(a.ich)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!drin) return;
+    const f = () => { if (!document.hidden) laden(); };
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, [drin, laden]);
+
+  const hochladen = (a: Auftrag) => {
+    if (ich) return setOffen(a);
+    wartet.current = a;
+    setKonto({ modus: "registrieren", danach: "Kurz ein Konto anlegen, dann geht es direkt weiter zu deinen Fotos." });
+  };
+  const angemeldet = (i: Ich | null) => {
+    setIch(i);
+    if (i && wartet.current) setOffen(wartet.current);
+    wartet.current = null;
+  };
   const heute = TOUREN[0];
+  const foto = () => hochladen({ jahr: heute.jahr, typ: "foto" });
+  const zumKonto = () => setKonto({ modus: ich ? "konto" : "registrieren" });
+
   return (
     <>
-      <Wald beiHalt={setHalt} />
+      <Wald beiHalt={setHalt} pause={!!(konto || orga || offen)} />
       <header className="titel">
-        <h1>
-          <span>Weihnachts</span>
-          <span>wanderung</span>
-        </h1>
-        <p className="unter">
-          Einmal im Jahr, immer rund um Bamberg. Am 27. Dezember 2026 waren wir 60 Leute.
-        </p>
-        <div className="knoepfe">
-          <button className="knopf" onClick={() => setOffen({ jahr: heute.jahr, typ: "foto" })}>Fotos hochladen</button>
+        <h1><span>Weihnachts</span><span>wanderung</span></h1>
+        <p className="unter">Einmal im Jahr, immer rund um Bamberg. Am 27. Dezember 2026 waren wir 60 Leute.</p>
+        <div className="knoepfe gross-nur">
+          <button className="knopf" onClick={foto}>Fotos hochladen</button>
           <a className="knopf leise" href="#fotos">Alle Fotos ansehen</a>
         </div>
       </header>
+
+      <nav className="leiste-unten" aria-label="Hauptmenü">
+        <a href="#fotos"><Zeichen d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01" />Fotos</a>
+        <button className="plus" onClick={foto}><Zeichen d="M12 5v14M5 12h14" />Hochladen</button>
+        <a href="#pass"><Zeichen d="M3 6h18v12H3zM7 10h4v4H7zM14 10h4M14 14h4" />Pass</a>
+        <button onClick={zumKonto}><Zeichen d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3-6 8-6s8 2 8 6" />{ich ? "Konto" : "Anmelden"}</button>
+      </nav>
 
       <main>
         <section id="weg" aria-label="Der Weg in Bildern">
@@ -51,13 +89,15 @@ export default function Seite({ hochgeladen }: { hochgeladen: Foto[] }) {
             </div>
           </div>
         </section>
-
         <Galerie
-          fotos={alle} jahr={jahr} setJahr={setJahr}
-          hochladen={(j, typ) => setOffen({ jahr: j, typ })}
+          fotos={alle} ich={ich} jahr={jahr} setJahr={setJahr}
+          hochladen={(j, typ) => hochladen({ jahr: j, typ })}
           entfernt={(id) => setWeg((w) => [...w, id])}
         />
-        <Tourenpass hochladen={() => setOffen({ jahr: heute.jahr, typ: "pass" })} />
+        <Tourenpass
+          ich={ich} setIch={setIch} anmelden={() => setKonto({ modus: "registrieren", danach: "Mit einem Konto geht dein Pass nicht mehr verloren." })}
+          hochladen={() => hochladen({ jahr: heute.jahr, typ: "pass" })} orga={() => setOrga(true)}
+        />
       </main>
 
       <footer>
@@ -68,12 +108,18 @@ export default function Seite({ hochgeladen }: { hochgeladen: Foto[] }) {
         </p>
       </footer>
 
+      {konto && <Konto start={konto.modus} danach={konto.danach} ich={ich} setIch={angemeldet} zu={() => { setKonto(null); wartet.current = null; }} />}
+      {orga && <Orga zu={() => { setOrga(false); laden(); }} />}
       {offen && (
         <Hochladen
           start={offen} zu={() => setOffen(null)}
-          fertig={(f) => { setNeu((n) => [f, ...n]); setJahr(f.jahr); }}
+          fertig={(f) => { setNeu((n) => [f, ...n]); setJahr(f.jahr); setIch((i) => i && { ...i, fotos: [...i.fotos, f.id] }); }}
         />
       )}
     </>
   );
 }
+
+const Zeichen = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);

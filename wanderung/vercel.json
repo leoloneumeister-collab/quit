@@ -1,1 +1,1 @@
-{ "$schema": "https://openapi.vercel.sh/vercel.json", "framework": "nextjs", "regions": ["fra1"] }
+{ "$schema": "https://openapi.vercel.sh/vercel.json", "framework": "nextjs", "regions": ["fra1"], "buildCommand": "node db/migrate.mjs && next build" }

@@ -64,10 +64,36 @@ function fels(r: () => number) {
   return g;
 }
 
-export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
+/**
+ * Verteilt Exemplare auf Wegabschnitte. So verwirft die Kamera ganze Abschnitte,
+ * statt bei jedem Bild den kompletten Wald zu zeichnen.
+ */
+const ABSCHNITT = 16;
+function verteilen(ziel: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material, plaetze: { matrix: THREE.Matrix4; farbe?: THREE.Color }[]) {
+  const nach = new Map<number, typeof plaetze>();
+  for (const p of plaetze) {
+    const k = Math.floor(p.matrix.elements[14] / ABSCHNITT);
+    nach.set(k, [...(nach.get(k) ?? []), p]);
+  }
+  for (const teil of nach.values()) {
+    const mesh = new THREE.InstancedMesh(g, m, teil.length);
+    teil.forEach((p, i) => {
+      mesh.setMatrixAt(i, p.matrix);
+      if (p.farbe) mesh.setColorAt(i, p.farbe);
+    });
+    mesh.computeBoundingSphere();
+    mesh.matrixAutoUpdate = false;
+    ziel.add(mesh);
+  }
+}
+
+export default function Wald({ beiHalt, pause }: { beiHalt: (i: number) => void; pause: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const melden = useRef(beiHalt);
   melden.current = beiHalt;
+  const weckenRef = useRef(() => {});
+  const pausiert = useRef(pause);
+  pausiert.current = pause;
 
   useEffect(() => {
     const el = ref.current!;
@@ -80,7 +106,8 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
       el.dataset.ohne3d = "1";
       return;
     }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, klein ? 1.5 : 1.75));
+    let schaerfe = Math.min(devicePixelRatio, klein ? 1.5 : 1.75);
+    renderer.setPixelRatio(schaerfe);
     el.appendChild(renderer.domElement);
 
     const r = zufall(26);
@@ -90,7 +117,7 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
     szene.background = luft;
     const nebel = new THREE.FogExp2(luft, 0.045);
     szene.fog = nebel;
-    const kamera = new THREE.PerspectiveCamera(55, 1, 0.1, 110);
+    const kamera = new THREE.PerspectiveCamera(55, 1, 0.1, klein ? 52 : 64);
 
     const himmel = new THREE.HemisphereLight("#dfe8f5", "#6b4a3c", 2.6);
     szene.add(himmel);
@@ -99,7 +126,7 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
     szene.add(sonne);
 
     // Boden: Buchenlaub mit Schotterweg
-    const boden = new THREE.PlaneGeometry(90, LAENGE + 70, 90, 180);
+    const boden = new THREE.PlaneGeometry(90, LAENGE + 70, klein ? 60 : 90, klein ? 120 : 180);
     boden.rotateX(-Math.PI / 2);
     boden.translate(0, 0, -LAENGE / 2 + 5);
     const bp = boden.attributes.position;
@@ -121,9 +148,10 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
 
     // Laub am Boden
     const blattG = new THREE.PlaneGeometry(0.17, 0.11);
-    const blaetter = new THREE.InstancedMesh(blattG, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), klein ? 3500 : 8000);
+    const blaetter: { matrix: THREE.Matrix4; farbe: THREE.Color }[] = [];
+    const nBlatt = klein ? 3200 : 8000;
     const laubfarben = ["#8a4029", "#a85a33", "#5f2f27", "#b8743f", "#74382b"];
-    for (let i = 0; i < blaetter.count; i++) {
+    for (let i = 0; i < nBlatt; i++) {
       const z = 8 - r() * (LAENGE + 12);
       const seite = r() < 0.5 ? -1 : 1;
       const x = wegX(z) + seite * (0.5 + Math.pow(r(), 0.8) * 9);
@@ -131,16 +159,16 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
       o.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.9, (r() - 0.5) * 0.9, r() * 6.3);
       o.scale.setScalar(0.7 + r() * 0.9);
       o.updateMatrix();
-      blaetter.setMatrixAt(i, o.matrix);
-      blaetter.setColorAt(i, farbe.set(laubfarben[(r() * laubfarben.length) | 0]));
+      blaetter.push({ matrix: o.matrix.clone(), farbe: new THREE.Color(laubfarben[(r() * laubfarben.length) | 0]) });
     }
-    szene.add(blaetter);
+    verteilen(szene, blattG, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), blaetter);
 
     // Bäume
     const rinde = new THREE.MeshLambertMaterial({ color: "#4a443f" });
     const jeSorte = klein ? 48 : 85;
     for (let s = 0; s < 4; s++) {
-      const m = new THREE.InstancedMesh(baum(r), rinde, jeSorte);
+      const plaetze: { matrix: THREE.Matrix4 }[] = [];
+      const form = baum(r);
       for (let i = 0; i < jeSorte; i++) {
         const z = 6 - r() * (LAENGE + 30);
         const seite = r() < 0.5 ? -1 : 1;
@@ -149,17 +177,17 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
         o.rotation.set(0, r() * 6.3, 0);
         o.scale.setScalar(0.75 + r() * 0.6);
         o.updateMatrix();
-        m.setMatrixAt(i, o.matrix);
+        plaetze.push({ matrix: o.matrix.clone() });
       }
-      m.frustumCulled = false;
-      szene.add(m);
+      verteilen(szene, form, rinde, plaetze);
     }
 
     // Moosfelsen
     const felsM = new THREE.MeshLambertMaterial({ vertexColors: true });
     for (let s = 0; s < 3; s++) {
       const n = klein ? 12 : 20;
-      const m = new THREE.InstancedMesh(fels(r), felsM, n);
+      const plaetze: { matrix: THREE.Matrix4 }[] = [];
+      const form = fels(r);
       for (let i = 0; i < n; i++) {
         const z = 2 - r() * (LAENGE + 10);
         const seite = r() < 0.5 ? -1 : 1;
@@ -169,10 +197,9 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
         o.rotation.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3);
         o.scale.set(g * 1.2, g, g);
         o.updateMatrix();
-        m.setMatrixAt(i, o.matrix);
+        plaetze.push({ matrix: o.matrix.clone() });
       }
-      m.frustumCulled = false;
-      szene.add(m);
+      verteilen(szene, form, felsM, plaetze);
     }
 
     // Fotos hängen an Ästen am Wegrand
@@ -180,7 +207,6 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
     const papier = new THREE.MeshBasicMaterial({ color: "#e9e6df" });
     const schnur = new THREE.MeshBasicMaterial({ color: "#c9bfae" });
     const fotoM: THREE.MeshBasicMaterial[] = [];
-    const lader = new THREE.TextureLoader();
     const abstand = (LAENGE - 22) / WEG.length;
     const halte = WEG.map((bild, i) => {
       const z = -9 - i * abstand;
@@ -203,12 +229,6 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
       rahmen.position.y = -0.38 - h / 2;
       const mat = new THREE.MeshBasicMaterial({ color: "#8d8d8d" });
       fotoM.push(mat);
-      lader.load(`/bilder/klein/${bild.datei}.webp`, (t) => {
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 4;
-        mat.map = t;
-        mat.needsUpdate = true;
-      });
       const foto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       foto.position.set(0, rahmen.position.y, 0.015);
       for (const sx of [-1, 1]) {
@@ -221,6 +241,36 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
       szene.add(gruppe);
       return { z, haenger, blick: new THREE.Vector3(x, y + 1.95, z) };
     });
+
+    // Fotos laden, kurz bevor man hinkommt. Dekodiert wird abseits des Hauptfadens.
+    let zerstoert = false;
+    const geholt = new Set<number>();
+    const holen = async (i: number) => {
+      if (geholt.has(i) || !WEG[i]) return;
+      geholt.add(i);
+      try {
+        const antwort = await fetch(`/bilder/klein/${WEG[i].datei}.webp`);
+        if (!antwort.ok) throw new Error(String(antwort.status));
+        const px = klein ? 640 : 1024;
+        const b = await createImageBitmap(await antwort.blob(), {
+          imageOrientation: "flipY", resizeHeight: px, resizeWidth: Math.round((px * WEG[i].w) / WEG[i].h), resizeQuality: "high",
+        });
+        if (zerstoert) return b.close();
+        const t = new THREE.Texture(b);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+        renderer.initTexture(t);
+        fotoM[i].map = t;
+        fotoM[i].color.set("#ffffff");
+        fotoM[i].needsUpdate = true;
+        wach();
+      } catch (e) {
+        geholt.delete(i);
+        console.warn("Foto im Wald nicht geladen", WEG[i].datei, e);
+      }
+    };
 
     // Fackeln
     const zeit = { value: 0 }, glut = { value: 0 };
@@ -261,14 +311,14 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
       szene.add(stab, fl);
       fackeln.push(new THREE.Vector3(x, y + 1.95, z));
     }
-    const lichter = [0, 1, 2, 3].map(() => {
+    const lichter = (klein ? [0, 1] : [0, 1, 2, 3]).map(() => {
       const l = new THREE.PointLight("#ff8126", 0, 15, 1.5);
       szene.add(l);
       return l;
     });
 
     // Fallende Blätter am Tag, Funken in der Nacht
-    const nPart = klein ? 130 : 260;
+    const nPart = klein ? 90 : 260;
     const pp = new Float32Array(nPart * 3);
     for (let i = 0; i < nPart; i++) pp.set([(r() - 0.5) * 16, r() * 7, -r() * 20], i * 3);
     const partG = new THREE.BufferGeometry();
@@ -286,15 +336,25 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
     szene.add(part);
     const cBlatt = new THREE.Color("#9a4d2c"), cFunke = new THREE.Color("#ffab4a");
 
-    const groesse = () => {
-      const w = innerWidth, h = el.clientHeight;
-      kamera.aspect = w / h;
-      kamera.fov = w < h ? 66 : 52;
-      kamera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+    const strecke = document.getElementById("weg")!;
+    const fuss = document.querySelector("footer")!;
+    const mass = { w: 0, h: 0, weg: 0, lang: 1, fuss: 0 };
+    // Alles vermessen, wenn sich etwas ändert. Beim Scrollen wird nur noch scrollY gelesen.
+    const messen = () => {
+      const w = document.documentElement.clientWidth, h = el.clientHeight;
+      mass.weg = strecke.offsetTop;
+      mass.lang = strecke.offsetHeight;
+      mass.fuss = fuss.offsetTop;
+      if (w !== mass.w || h !== mass.h) {
+        mass.w = w;
+        mass.h = h;
+        kamera.aspect = w / h;
+        kamera.fov = w < h ? 66 : 52;
+        kamera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      wach();
     };
-    groesse();
-    addEventListener("resize", groesse);
 
     const maus = { x: 0, y: 0, sx: 0, sy: 0 };
     const zeiger = (e: PointerEvent) => {
@@ -304,25 +364,47 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
     };
     addEventListener("pointermove", zeiger);
 
-    const strecke = document.getElementById("weg")!;
     const fortschritt = () => {
-      const b = strecke.getBoundingClientRect();
-      const amWeg = THREE.MathUtils.clamp((innerHeight * 0.9 - b.top) / (b.height), 0, 1);
-      const rest = THREE.MathUtils.clamp(-(b.bottom - innerHeight) / 5000, 0, 1);
+      const y = scrollY;
+      const amWeg = THREE.MathUtils.clamp((y + mass.h * 0.9 - mass.weg) / mass.lang, 0, 1);
+      const rest = THREE.MathUtils.clamp((y + mass.h - mass.weg - mass.lang) / 5000, 0, 1);
       // Der Titelbereich zählt mit: schon beim ersten Scrollen geht es los.
-      const start = THREE.MathUtils.clamp(scrollY / Math.max(1, strecke.offsetTop), 0, 1);
-      return start * 0.04 + amWeg * 0.84 + rest * 0.12;
+      return THREE.MathUtils.clamp(y / Math.max(1, mass.weg), 0, 1) * 0.04 + amWeg * 0.84 + rest * 0.12;
     };
+    // Hinter Galerie und Pass ist der Wald fast verdeckt: dort steht das Bild still.
+    const zuSehen = () => !document.hidden && !pausiert.current
+      && (scrollY < mass.weg + mass.lang + mass.h * 0.2 || scrollY + mass.h > mass.fuss);
 
-    let p = fortschritt(), halt = -2, bild = 0, letzte = performance.now();
+    let p = 0, halt = -2, bild = 0, letzte = 0, bewegt = 0, bereit = false;
+    let summe = 0, anzahl = 0, gebremst = 0;
+    const nahLicht = fackeln.map((v) => ({ v, d: 0 }));
     const ziel = new THREE.Vector3(), blick = new THREE.Vector3();
 
     const malen = (jetzt: number) => {
+      bild = 0;
+      if (!zuSehen()) return;
       bild = requestAnimationFrame(malen);
-      const dt = Math.min(0.05, (jetzt - letzte) / 1000);
-      letzte = jetzt;
       const soll = fortschritt();
-      p = ruhig ? soll : p + (soll - p) * (1 - Math.exp(-dt * 5));
+      if (Math.abs(soll - p) > 0.0004) bewegt = jetzt;
+      // Wer stehen bleibt, bekommt 30 Bilder pro Sekunde. Das schont den Akku.
+      const ruht = jetzt - bewegt > 700;
+      if (ruht && jetzt - letzte < 30) return;
+      const roh = jetzt - letzte;
+      const dt = Math.min(0.05, roh / 1000);
+      letzte = jetzt;
+      // Ruckelt es beim Scrollen, sinkt die Auflösung stufenweise
+      if (!ruht && roh < 250) {
+        summe += roh;
+        if (++anzahl === 40) {
+          if (summe / anzahl > 21 && gebremst < 3 && schaerfe > 0.8) {
+            gebremst++;
+            schaerfe = Math.max(0.8, schaerfe * 0.8);
+            renderer.setPixelRatio(schaerfe);
+          }
+          summe = anzahl = 0;
+        }
+      }
+      p = ruhig ? soll : p + (soll - p) * (1 - Math.exp(-dt * 7));
       if (!ruhig) zeit.value += dt;
       const t = zeit.value;
 
@@ -352,18 +434,21 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
         if (g > naehe) { naehe = g; blick.copy(h.blick); aktiv = i; }
         h.haenger.rotation.z = ruhig ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.028;
         h.haenger.rotation.x = ruhig ? 0 : Math.sin(t * 0.8 + i) * 0.035;
-        fotoM[i].color.set(fotoM[i].map ? "#ffffff" : "#8d8d8d");
+        
       });
       ziel.lerp(blick, naehe * (klein ? 0.88 : 0.62));
       kamera.lookAt(ziel);
+      const naechstes = halte.findIndex((h) => h.z < z - 2);
+      if (naechstes >= 0) for (let i = 0; i < 3; i++) holen(naechstes + i);
       if (naehe < 0.25) aktiv = -1;
       if (aktiv !== halt) melden.current((halt = aktiv));
 
       // Die vier nächsten Fackeln leuchten wirklich
-      const nah = fackeln.map((v) => ({ v, d: Math.abs(v.z - (z - 5)) })).sort((a, b) => a.d - b.d);
+      for (const n of nahLicht) n.d = Math.abs(n.v.z - (z - 5));
+      nahLicht.sort((a, b) => a.d - b.d);
       lichter.forEach((l, i) => {
-        l.position.copy(nah[i].v);
-        l.intensity = glut.value * dunkel * (26 + (ruhig ? 0 : Math.sin(t * 11 + i * 2) * 3 + Math.sin(t * 23 + i) * 2));
+        l.position.copy(nahLicht[i].v);
+        l.intensity = glut.value * dunkel * ((klein ? 38 : 26) + (ruhig ? 0 : Math.sin(t * 11 + i * 2) * 3 + Math.sin(t * 23 + i) * 2));
       });
 
       part.position.set(x, 0, z);
@@ -379,31 +464,52 @@ export default function Wald({ beiHalt }: { beiHalt: (i: number) => void }) {
         partG.attributes.position.needsUpdate = true;
       }
       renderer.render(szene, kamera);
+      if (process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).wald = { ...renderer.info.render, schaerfe };
     };
-    const sicht = () => {
-      cancelAnimationFrame(bild);
-      if (!document.hidden) { letzte = performance.now(); bild = requestAnimationFrame(malen); }
+    const wach = () => {
+      if (!bereit || bild || !zuSehen()) return;
+      letzte = performance.now();
+      bild = requestAnimationFrame(malen);
     };
-    document.addEventListener("visibilitychange", sicht);
-    bild = requestAnimationFrame(malen);
+    weckenRef.current = wach;
+    const ro = new ResizeObserver(messen);
+    ro.observe(document.body);
+    addEventListener("resize", messen);
+    addEventListener("scroll", wach, { passive: true });
+    document.addEventListener("visibilitychange", wach);
+    messen();
+    p = fortschritt();
+    // Shader vorab übersetzen, damit der erste Scroll nicht hakt
+    renderer.compileAsync(szene, kamera).catch(() => {}).then(() => {
+      if (zerstoert) return;
+      bereit = true;
+      wach();
+      el.classList.add("da");
+    });
 
     return () => {
+      zerstoert = true;
       cancelAnimationFrame(bild);
-      removeEventListener("resize", groesse);
+      ro.disconnect();
+      removeEventListener("resize", messen);
+      removeEventListener("scroll", wach);
       removeEventListener("pointermove", zeiger);
-      document.removeEventListener("visibilitychange", sicht);
+      document.removeEventListener("visibilitychange", wach);
       szene.traverse((m) => {
         if (m instanceof THREE.Mesh || m instanceof THREE.Points) {
           m.geometry.dispose();
           (Array.isArray(m.material) ? m.material : [m.material]).forEach((x: THREE.Material) => x.dispose());
         }
       });
-      fotoM.forEach((m) => m.map?.dispose());
+      fotoM.forEach((m) => { (m.map?.image as ImageBitmap | undefined)?.close?.(); m.map?.dispose(); });
       punktT.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
   }, []);
+
+  // Nach einem geschlossenen Dialog weiterlaufen
+  useEffect(() => { if (!pause) weckenRef.current(); }, [pause]);
 
   return <div ref={ref} className="wald" aria-hidden="true" />;
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { TOUREN, type Foto } from "@/lib/daten";
-import { lesen, schreiben, verkleinern } from "@/lib/browser";
+import { verkleinern } from "@/lib/browser";
 
 type Bild = { nr: number; datei: File; vorschau: string; stand: "wartet" | "laeuft" | "fertig" | "fehler"; fehler?: string };
 let zaehler = 0;
@@ -13,20 +13,13 @@ export default function Hochladen({ start, zu, fertig }: {
   const [bilder, setBilder] = useState<Bild[]>([]);
   const [jahr, setJahr] = useState(start.jahr);
   const [typ, setTyp] = useState(start.typ);
-  const [name, setName] = useState("");
   const [text, setText] = useState("");
-  const [code, setCode] = useState("");
-  const [codeAusLink, setCodeAusLink] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const [zieht, setZieht] = useState(false);
   const urls = useRef<string[]>([]);
 
   useEffect(() => {
     ref.current?.showModal();
-    const c = new URLSearchParams(location.search).get("code") || lesen("code", "");
-    setCode(c);
-    setCodeAusLink(!!c);
-    setName(lesen("name", ""));
     const u = urls.current;
     return () => u.forEach((x) => URL.revokeObjectURL(x));
   }, []);
@@ -47,22 +40,18 @@ export default function Hochladen({ start, zu, fertig }: {
     e.preventDefault();
     if (!offen.length || laeuft) return;
     setLaeuft(true);
-    schreiben("name", name);
     for (const b of offen) {
       setze(b.nr, { stand: "laeuft", fehler: undefined });
       try {
         const klein = await verkleinern(b.datei, 1800, 0.82);
         const form = new FormData();
         form.set("datei", new File([klein], "foto.jpg", { type: "image/jpeg" }));
-        Object.entries({ jahr: String(jahr), typ, name, text, code }).forEach(([k, v]) => form.set(k, v));
+        Object.entries({ jahr: String(jahr), typ, text }).forEach(([k, v]) => form.set(k, v));
         const r = await fetch("/api/fotos", { method: "POST", body: form }).catch(() => {
           throw new Error("Keine Verbindung. Bitte nochmal versuchen.");
         });
         const a = await r.json().catch(() => ({}));
-        if (r.status === 401) setCodeAusLink(false);
         if (!r.ok) throw new Error(a.fehler ?? "Das hat nicht geklappt. Bitte nochmal versuchen.");
-        schreiben("code", code);
-        schreiben("meine", { ...lesen("meine", {}), [a.foto.id]: a.schluessel });
         setze(b.nr, { stand: "fertig" });
         fertig(a.foto);
       } catch (x) {
@@ -117,9 +106,7 @@ export default function Hochladen({ start, zu, fertig }: {
                 <option value="pass">Mein Tourenpass</option>
               </select>
             </label>
-            <label>Dein Vorname (freiwillig)<input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoComplete="given-name" /></label>
             <label>Bildtext (freiwillig)<input value={text} maxLength={120} onChange={(e) => setText(e.target.value)} /></label>
-            {!codeAusLink && <label>Wandercode aus der Gruppe<input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="none" autoComplete="off" required /></label>}
           </div>
         )}
 

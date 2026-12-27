@@ -48,3 +48,15 @@ export const STARTFOTOS: Foto[] = [
     typ: "pass", w: 1600, h: 1140, fest: true,
   },
 ];
+
+export type Ich = {
+  name: string;
+  email: string;
+  orga: boolean;
+  bild: string;
+  seit: string;
+  stempel: { jahr: number; ok: boolean; neu: boolean }[];
+  fotos: string[];
+};
+
+export type Mitglied = { id: string; name: string; email: string; orga: boolean; stempel: { jahr: number; ok: boolean }[] };

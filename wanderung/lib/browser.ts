@@ -16,16 +16,17 @@ export function schreiben(name: string, wert: unknown) {
   }
 }
 
-/** Kippt ein Element räumlich zum Mauszeiger. */
-export function neigen(e: PointerEvent<HTMLElement>) {
+/** Kippt ein Element räumlich zum Zeiger. Mit touch: true auch zum Finger. */
+export function neigen(e: PointerEvent<HTMLElement>, touch = false) {
   const el = e.currentTarget;
-  if (e.type === "pointerleave" || e.pointerType !== "mouse") {
+  const ende = e.type === "pointerleave" || e.type === "pointerup" || e.type === "pointercancel";
+  if (ende || (e.pointerType !== "mouse" && !touch)) {
     el.style.removeProperty("--rx");
     el.style.removeProperty("--ry");
     return;
   }
   const b = el.getBoundingClientRect();
-  el.style.setProperty("--ry", `${((e.clientX - b.left) / b.width - 0.5) * 22}deg`);
+  el.style.setProperty("--ry", `${((e.clientX - b.left) / b.width - 0.5) * (touch ? 44 : 22)}deg`);
   el.style.setProperty("--rx", `${(0.5 - (e.clientY - b.top) / b.height) * 18}deg`);
 }
 
@@ -49,4 +50,14 @@ export async function verkleinern(datei: File, max: number, qualitaet: number): 
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Anfrage an die eigene Seite. Wirft immer eine Meldung, die man anzeigen kann. */
+export async function api<T>(methode: string, pfad: string, daten?: unknown): Promise<T> {
+  const r = await fetch(pfad, {
+    method: methode, ...(daten ? { headers: { "content-type": "application/json" }, body: JSON.stringify(daten) } : {}),
+  }).catch(() => { throw new Error("Keine Verbindung. Bitte nochmal versuchen."); });
+  const a = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(a.fehler ?? "Das hat nicht geklappt. Bitte nochmal versuchen."), { feld: a.feld, status: r.status });
+  return a;
 }
