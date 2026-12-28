@@ -51,7 +51,7 @@ dialog #toast{position:sticky;display:block;transform:none;left:0;text-align:cen
 <div id="toast" role="status"></div>
 <script type="module">
 const COLS = [['check','To check'],['ready','Ready to send'],['sent','Sent'],['replied','Replied'],['photos','Photos + price'],['won','Won'],['no','No']];
-const DEMO = 'https://creator-demo-leolo.vercel.app/?for=';
+const DEMO = 'https://creator-fanworld.vercel.app';
 const $ = (s, el = document) => el.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; };
 const leads = new Map();
@@ -63,11 +63,11 @@ const toast = (t) => {
   box.textContent = t; box.style.display = 'block';
   clearTimeout(box.t); box.t = setTimeout(() => (box.style.display = 'none'), 2500);
 };
-const demo = (l) => DEMO + encodeURIComponent(l.first || l.name.split(' ')[0]);
+const demo = () => DEMO;
 function message(l) {
   const first = l.first || l.name.split(' ')[0], detail = (l.detail || '').trim();
-  if (l.lang === 'en') return `Hi ${first} 👋 I'm Leo, a web developer in Berlin.${detail ? ' ' + detail : ''}\n\nI built a little demo with your name in 3D: ${demo(l)}\nCollectible cards, a mini game and chests that open with sound. It's only a concept, no photos of you and nothing for sale.\n\nIf you like it, you send the pictures, we agree on a price, then I build your real site. My work: https://leoloneumeister.com\n\nIf it's not for you, just say no and I won't write again.`;
-  return `Hi ${first} 👋 ich bin Leo, Webentwickler aus Berlin.${detail ? ' ' + detail : ''}\n\nIch habe eine kleine Demo mit deinem Namen in 3D gebaut: ${demo(l)}\nMit Sammelkarten, Mini-Spiel und Truhen, die sich mit Sound öffnen. Nur ein Konzept, ohne Fotos von dir, und es wird nichts verkauft.\n\nGefällt es dir, schickst du mir deine Bilder, wir klären den Preis und dann baue ich deine echte Seite. Meine Arbeit: https://leoloneumeister.com\n\nWenn das nichts für dich ist, sag kurz Nein, dann schreibe ich nicht nochmal.`;
+  if (l.lang === 'en') return `Hi ${first} 👋 I'm Leo, a web developer in Berlin.${detail ? ' ' + detail : ''}\n\nI built a fan website with collectible cards, a mini game and chests that open with sound: ${demo(l)}\n\nYour own version costs you nothing to build. I only get a small share of each sale (the payment provider charges its own fee on top). It's a demo for now, nothing is for sale yet.\n\nMy work: https://leoloneumeister.com\n\nIf it's not for you, just say no and I won't write again.`;
+  return `Hi ${first} 👋 ich bin Leo, Webentwickler aus Berlin.${detail ? ' ' + detail : ''}\n\nIch habe eine Fan-Website mit Sammelkarten, Mini-Spiel und Truhen mit Sound gebaut: ${demo(l)}\n\nDeine eigene Version kostet dich in der Erstellung nichts. Ich bekomme nur einen kleinen Anteil pro Verkauf (die Gebühren des Zahlungsanbieters kommen dazu). Noch ist es eine Demo, es wird nichts verkauft.\n\nMeine Arbeit: https://leoloneumeister.com\n\nWenn das nichts für dich ist, sag kurz Nein, dann schreibe ich nicht nochmal.`;
 }
 async function copy(text, what) {
   try { await navigator.clipboard.writeText(text); toast(what + ' copied'); }
@@ -127,7 +127,7 @@ function open(id) {
       el('button', { textContent: 'Copy demo link', onclick: () => copy(demo(l), 'Link') }),
       link('Instagram', handle ? 'https://www.instagram.com/' + encodeURIComponent(handle) + '/' : q(l.name + ' instagram')),
       link('Find business contact', q(l.name + ' Management Kontakt Impressum')),
-      l.email ? link('Open email draft', 'mailto:' + encodeURIComponent(l.email).replace('%40', '@') + '?subject=' + encodeURIComponent((l.lang === 'en' ? 'A 3D demo with your name' : 'Eine 3D-Demo mit deinem Namen')) + '&body=' + encodeURIComponent(preview.value)) : null,
+      l.email ? link('Open email draft', 'mailto:' + encodeURIComponent(l.email).replace('%40', '@') + '?subject=' + encodeURIComponent((l.lang === 'en' ? 'A fan website for you' : 'Eine Fan-Website für dich')) + '&body=' + encodeURIComponent(preview.value)) : null,
       el('button', { textContent: 'Mark as sent', onclick: () => { l = { ...l, status: 'sent', moved: new Date().toISOString().slice(0, 10) }; save(l); d.close(); } }));
   };
   const field = (key, label, input = el('input')) => {

@@ -10,7 +10,7 @@ export default {
   photos: ['', '', '', '', '', ''],
 
   // Example cards
-  // price is in Liri Dollars, hearts is the free way to unlock.
+  // price is in Coins, hearts is the free way to unlock.
   cards: [
     { id: 'cat', title: 'Cat Ears', emoji: '🐱', rarity: 'Sweet', price: 200, hearts: 300, photo: '', colors: ['#ff7ab6', '#7a5cff'] },
     { id: 'maid', title: 'Maid Café', emoji: '☕', rarity: 'Sweet', price: 200, hearts: 300, photo: '', colors: ['#5ce1e6', '#5b4bff'] },
@@ -32,7 +32,7 @@ export default {
   },
   visitMilestones: [3, 7, 30],
 
-  // Example bundles. items: [name, price in Liri Dollars]
+  // Example bundles. items: [name, price in Coins]
   bundles: [
     { id: 'starter', title: 'Starter Set', discount: 0.15, items: [['Cat Ears card', 200], ['Maid Café card', 200]] },
     { id: 'cosplay', title: 'Cosplay Night', discount: 0.25, items: [['Three rare cards', 1500], ['Behind the scenes set', 800]] },
