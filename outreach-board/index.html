@@ -36,6 +36,17 @@ label input,label select,label textarea{display:block;width:100%;margin-top:3px;
 textarea{resize:vertical}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;display:none;z-index:9}
 dialog #toast{position:sticky;display:block;transform:none;left:0;text-align:center;margin-top:10px}
+.tabs{display:flex;gap:6px;padding:0 16px 10px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+[hidden]{display:none!important}
+#dms{padding:0 16px 80px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:.75rem;text-transform:uppercase;color:var(--mute)}
+td button,td .btn{padding:10px 12px}
+@media (max-width:640px){thead{display:none}table,tbody{display:block;background:none}
+tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+td{display:block;border:0;padding:0}td.who{grid-column:1/-1}td button,td .btn{width:100%;text-align:center}}
 </style>
 </head>
 <body>
@@ -46,6 +57,8 @@ dialog #toast{position:sticky;display:block;transform:none;left:0;text-align:cen
   <button id="backup">Copy backup</button>
 </header>
 <div id="warn">Cold ads by DM or email need consent in Germany (§ 7 UWG). One personal message at a time, never in bulk. If they say no, move them to <b>No</b> and stop.</div>
+<nav class="tabs"><button id="t-dms">DM list</button><button id="t-board">Board</button></nav>
+<div id="dms" hidden></div>
 <div id="board"><p>Loading your board…</p></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
@@ -66,6 +79,9 @@ const toast = (t) => {
 const demo = () => DEMO;
 function message(l) {
   const first = l.first || l.name.split(' ')[0], detail = (l.detail || '').trim();
+  if (l.niche === 'Agency') return l.lang === 'en'
+    ? `Hi ${first} team, I'm Leo, a web developer in Berlin.\n\nI built a white-label fan website with collectible cards, a mini game and chests: ${DEMO}\n\nI can set one up for each of your creators at no build cost, for a small share of each sale (payment provider fees come on top). It's a demo for now, nothing is for sale yet.\n\nWorth a 15 minute call? My work: https://leoloneumeister.com`
+    : `Hallo ${first}-Team, ich bin Leo, Webentwickler aus Berlin.\n\nIch habe eine White-Label Fan-Website mit Sammelkarten, Mini-Spiel und Truhen gebaut: ${DEMO}\n\nFür eure Creator kann ich je eine eigene Version aufsetzen, ohne Erstellungskosten, gegen einen kleinen Anteil pro Verkauf (Gebühren des Zahlungsanbieters kommen dazu). Noch ist es eine Demo, es wird nichts verkauft.\n\nHabt ihr Lust auf 15 Minuten Telefon? Meine Arbeit: https://leoloneumeister.com`;
   if (l.lang === 'en') return `Hi ${first} 👋 I'm Leo, a web developer in Berlin.${detail ? ' ' + detail : ''}\n\nI built a fan website with collectible cards, a mini game and chests that open with sound: ${demo(l)}\n\nYour own version costs you nothing to build. I only get a small share of each sale (the payment provider charges its own fee on top). It's a demo for now, nothing is for sale yet.\n\nMy work: https://leoloneumeister.com\n\nIf it's not for you, just say no and I won't write again.`;
   return `Hi ${first} 👋 ich bin Leo, Webentwickler aus Berlin.${detail ? ' ' + detail : ''}\n\nIch habe eine Fan-Website mit Sammelkarten, Mini-Spiel und Truhen mit Sound gebaut: ${demo(l)}\n\nDeine eigene Version kostet dich in der Erstellung nichts. Ich bekomme nur einen kleinen Anteil pro Verkauf (die Gebühren des Zahlungsanbieters kommen dazu). Noch ist es eine Demo, es wird nichts verkauft.\n\nMeine Arbeit: https://leoloneumeister.com\n\nWenn das nichts für dich ist, sag kurz Nein, dann schreibe ich nicht nochmal.`;
 }
@@ -84,7 +100,33 @@ async function save(l) {
 }
 const move = (l, status) => save({ ...l, status, moved: new Date().toISOString().slice(0, 10) });
 
+let view = 'dms', showSent = false;
+const handleOf = (l) => (l.instagram || '').replace(/^@/, '').trim();
+function renderDms() {
+  const f = $('#filter').value;
+  const list = [...leads.values()].filter((l) => handleOf(l) && (!f || l.prio === f) && (showSent ? l.status === 'sent' : l.status === 'ready'))
+    .sort((a, b) => (a.prio + a.name).localeCompare(b.prio + b.name));
+  const td = (cls, ...kids) => el('td', { className: cls }, ...kids);
+  const rows = list.map((l) => el('tr', {},
+    td('who', el('strong', { textContent: l.name }), el('div', { textContent: '@' + handleOf(l), style: 'color:var(--mute)' })),
+    td('', el('button', { textContent: '1. Copy name', onclick: () => copy(handleOf(l), 'Name') })),
+    td('', el('a', { className: 'btn', textContent: '2. Open Instagram', href: 'https://www.instagram.com/' + encodeURIComponent(handleOf(l)) + '/', target: '_blank', rel: 'noopener' })),
+    td('', el('button', { className: 'main', textContent: '3. Copy message', onclick: () => copy(message(l), 'Message') })),
+    td('', el('button', { textContent: showSent ? 'Undo' : '4. Mark sent', onclick: () => move(l, showSent ? 'ready' : 'sent') }))));
+  const toggle = el('button', { textContent: showSent ? 'Show to DM' : 'Show sent', onclick: () => { showSent = !showSent; render(); } });
+  $('#dms').replaceChildren(
+    el('div', { className: 'row', style: 'margin:0 0 10px' }, el('strong', { textContent: list.length + (showSent ? ' sent' : ' to DM'), style: 'margin-right:auto' }), toggle),
+    list.length ? el('table', {}, el('thead', {}, el('tr', {}, ...['Person', 'Name', 'Profile', 'Message', 'Done'].map((t) => el('th', { textContent: t })))), el('tbody', {}, ...rows))
+      : el('p', { textContent: showSent ? 'Nothing sent yet.' : 'Nobody waiting. Move people to Ready to send on the board.' }));
+}
+const show = (v) => { view = v; render(); };
+$('#t-dms').onclick = () => show('dms');
+$('#t-board').onclick = () => show('board');
+
 function render() {
+  $('#dms').hidden = view !== 'dms'; $('#board').hidden = view !== 'board';
+  for (const v of ['dms', 'board']) $('#t-' + v).setAttribute('aria-pressed', view === v);
+  renderDms();
   const f = $('#filter').value;
   const board = $('#board'), x = board.scrollLeft;
   board.replaceChildren(...COLS.map(([key, title]) => {
@@ -163,6 +205,7 @@ $('#add').onclick = async () => {
 $('#backup').onclick = () => copy(JSON.stringify([...leads.values()], null, 1), 'Backup');
 
 function local() {
+  view = 'dms';
   try { JSON.parse(localStorage.getItem('leads') || '[]').forEach((l) => leads.set(l.id, l)); } catch {}
   loaded = true; render();
   toast('No shared storage here. Changes stay in this browser.');
@@ -173,7 +216,7 @@ else db.collection('leads').onSnapshot((snap) => {
   leads.clear();
   snap.docs.forEach((doc) => leads.set(doc.id, { ...doc.data(), id: doc.id }));
   loaded = true; render();
-}, () => { $('#board').textContent = 'Could not load your board. Reload the page.'; });
+}, () => { $('#dms').hidden = true; $('#board').hidden = false; $('#board').textContent = 'Could not load your board. Reload the page.'; });
 </script>
 </body>
 </html>
