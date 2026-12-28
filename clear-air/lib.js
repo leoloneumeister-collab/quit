@@ -1,5 +1,5 @@
 // Pure functions: no DOM, no storage. Tested by test/lib.test.mjs.
-import { FREQ, ORGANS, STAGES, WITHDRAWAL } from './science.js';
+import { DAYS, FREQ, LATER, ORGANS, STAGES, WITHDRAWAL } from './science.js';
 
 export const HOUR = 3600e3, DAY = 86400e3;
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -26,6 +26,22 @@ export function bodyAt(hours, freq) {
 }
 export const withdrawalAt = days => interp(WITHDRAWAL, days);
 export const stageAt = hours => STAGES.filter(s => s[0] <= Math.max(0, hours)).pop();
+export const dayOf = hours => Math.floor(Math.max(0, hours) / 24) + 1;
+export const topicOf = day => day <= 31 ? DAYS.filter(x => x.d <= day).pop() : LATER[(day - 32) % LATER.length];
+export const task = s => { const [text, tab] = s.split('|'); return { text, tab }; };
+// Reminders for the next days, matched to how long it has been at that moment.
+export function reminders({ last, notes, hour, twice }, now, count = 30) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const at = h => { const d = new Date(now); d.setDate(d.getDate() + i); d.setHours(h, 0, 0, 0); return +d; };
+    const make = (t, id, f) => { if (t > now) { const day = dayOf((t - last) / HOUR), x = topicOf(day); out.push({ id: `${id}-${dayKey(t)}`, t, ...f(day, x) }); } };
+    const n = notes.length ? notes[i % notes.length] : null, todo = x => 'Today: ' + task(x.do[i % x.do.length]).text + '.';
+    const topic = (day, x) => ({ title: `Day ${day}: ${x.t}`, body: x.now + (twice || !n ? `\n\n${todo(x)}` : `\n\n${n.from}: ${n.text}`) });
+    if (twice) make(at(9), 'day', topic);
+    make(at(hour), 'note', twice ? (day, x) => n ? { title: `A note from ${n.from}`, body: n.text } : { title: 'Your risky hour', body: todo(x) } : topic);
+  }
+  return out;
+}
 export const word = v => v >= .999 ? 'Recovered' : v >= .75 ? 'Nearly there' : v >= .4 ? 'Getting there' : v >= .15 ? 'Under way' : 'Just starting';
 
 export function split(ms) {

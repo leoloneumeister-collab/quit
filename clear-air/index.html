@@ -39,7 +39,8 @@
       <section id="view-clock" hidden>
         <p class="since"><span id="since"></span> <button class="x" id="d-edit">Edit</button></p>
         <h1 class="clock" id="clock" aria-live="off"></h1>
-        <details class="stage-more"><summary id="stage-t"></summary><p id="stage-d"></p></details>
+        <details class="today" id="today"><summary><span><small id="day-n"></small><b id="stage-t"></b></span><em id="day-c"></em></summary>
+          <p id="stage-d"></p><p class="src" id="day-src"></p><ul class="tasks" id="tasks"></ul></details>
       </section>
       <section id="view-crave" hidden>
         <h1 id="cr-time" class="clock">10:00</h1>
@@ -144,10 +145,11 @@
       <details class="acc"><summary>Reminders<small id="hour-n"></small></summary>
         <div class="form">
           <label class="wide">My risky hour<select id="f-hour"></select></label>
+          <label class="wide">How often<select id="f-twice"><option value="">Once a day, at my risky hour</option><option value="1">Twice, also at 9:00 with the topic of the day</option></select></label>
           <button class="btn wide" id="f-cal">Add reminders to my calendar</button>
           <button class="btn ghost wide" id="f-push">Turn on app notifications</button>
         </div>
-        <p class="note">The calendar rings every day for 30 days, even with this app closed. App notifications only arrive while it is open.</p></details>
+        <p class="note">Each reminder matches your day: what is happening, one small task and your family's notes. The calendar covers 30 days and rings even with this app closed. After a slip, delete the old reminders and add them again. App notifications only arrive while it is open.</p></details>
     </div>
   </div>
 </section>
@@ -176,6 +178,8 @@
 <section class="band" data-view="learn">
   <div class="in">
     <h1>Learn</h1>
+    <div class="next" id="learn-today" hidden></div>
+    <details class="acc" id="ahead" hidden><summary>Your next days<small>What to expect</small></summary><ol class="miles" id="ahead-l"></ol></details>
     <div class="two">
       <div class="stack"><h2>What weed does over time</h2><div class="stack" id="risks"></div></div>
       <div class="stack"><h2>What helps people stop</h2><div class="stack" id="works"></div>

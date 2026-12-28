@@ -15,7 +15,8 @@ function read(o) { // accept only well-formed data, from storage or a backup fil
   const nn = (v, d) => Number.isFinite(v) && v >= 0 ? v : d;
   return {
     start: o.start, freq: Object.hasOwn(FREQ, o.freq) ? o.freq : 'daily', perDay: nn(o.perDay, 1), price: nn(o.price, 0), cur: String(o.cur || '€').slice(0, 4),
-    why: String(o.why || '').slice(0, 160), name: String(o.name || '').slice(0, 40), hour: Math.min(23, Math.floor(nn(o.hour, 20))), push: !!o.push, noteDay: String(o.noteDay || ''),
+    why: String(o.why || '').slice(0, 160), name: String(o.name || '').slice(0, 40), hour: Math.min(23, Math.floor(nn(o.hour, 20))), push: !!o.push, twice: !!o.twice, topicDay: String(o.topicDay || ''),
+    done: Object.fromEntries(Object.entries(o.done && typeof o.done === 'object' ? o.done : {}).filter(([, v]) => Array.isArray(v)).slice(-40)), noteDay: String(o.noteDay || ''),
     seen: Array.isArray(o.seen) ? o.seen.filter(Number.isFinite) : [],
     log: o.log.filter(e => e && Number.isFinite(e.t) && ['smoke', 'crave', 'check'].includes(e.k)).map(e => ({ ...e, id: String(e.id || e.t), n: nn(e.n, 1) })),
     notes: (Array.isArray(o.notes) ? o.notes : []).map(n => L.cleanNote({ f: n?.from, m: n?.text })).filter(Boolean)
@@ -84,6 +85,7 @@ async function offerNote(n) {
 }
 function setMode(m) {
   mode = m;
+  todayKey = '';
   for (const v of ['setup', 'clock', 'crave', 'family']) $('view-' + v).hidden = v !== m;
   $('crave').hidden = !S || m !== 'clock'; show();
   if (m === 'setup') fillSetup();
@@ -124,9 +126,36 @@ function hero() {
   document.documentElement.style.setProperty('--air', (1 - haze).toFixed(3));
   if (!ahead) $('time').value = Math.round(L.hoursToPos(h) * 1000);
   $('now').hidden = !ahead || last() == null; $('time').setAttribute('aria-valuetext', L.human(h) + ' after the last smoke');
-  $('time-l').textContent = ahead ? `Showing your body ${L.human(h)} after the last smoke` : 'Drag to look ahead';
-  if (mode === 'family') { $('fam-stage').textContent = t; $('fam-stage-d').textContent = d; } else { $('stage-t').textContent = t; $('stage-d').textContent = d; }
+  $('time-l').textContent = ahead ? `After ${L.human(h)}: ${t}` : 'Drag to look ahead';
+  if (mode === 'family') { $('fam-stage').textContent = t; $('fam-stage-d').textContent = d; } else today();
   tickClock();
+}
+// Topic and tasks of the day. It stays on today while the slider looks ahead, so nothing jumps.
+const doneKey = () => `${last()}:${L.dayOf(hoursNow())}`;
+let todayKey = '';
+function today() {
+  if (mode !== 'clock') return;
+  const h = hoursNow(), [, stage, text] = L.stageAt(h);
+  const day = L.dayOf(h), x = L.topicOf(day), key = doneKey() + stage; if (key === todayKey) return; todayKey = key;
+  const first = day === 1; // the first day changes by the hour
+  $('day-n').textContent = `Day ${day.toLocaleString()}`; $('stage-t').textContent = first ? stage : x.t; $('stage-d').textContent = first ? text : x.now;
+  $('day-src').innerHTML = !first && x.p ? src(x.p) : ''; $('tasks').replaceChildren(); $('day-c').textContent = '';
+  const k = doneKey(), count = () => { const n = (S.done[k] || []).length; $('day-c').textContent = n === x.do.length ? 'All done' : `${n} of ${x.do.length} done`; };
+  x.do.map(L.task).forEach((o, i) => {
+    const li = document.createElement('li'), l = document.createElement('label'), c = document.createElement('input'), s = document.createElement('span');
+    c.type = 'checkbox'; c.id = 'task-' + i; c.checked = (S.done[k] || []).includes(i); s.textContent = o.text; l.append(c, s); li.append(l);
+    c.onchange = () => { const v = new Set(S.done[k] || []); c.checked ? v.add(i) : v.delete(i); S.done[k] = [...v]; save(); count(); if (v.size === x.do.length) toast('All done for today. Well done.'); };
+    if (o.tab) { const b = document.createElement('button'); b.className = 'x'; b.textContent = 'Open'; b.setAttribute('aria-label', `Open ${o.tab}`); b.onclick = () => go(o.tab); li.append(b); }
+    $('tasks').append(li);
+  });
+  count();
+}
+function learnToday() {
+  const n = L.dayOf(hoursNow()), x = L.topicOf(n), up = []; let was = x;
+  for (let d = n + 1; up.length < 5; d++) { const y = L.topicOf(d); if (y !== was) up.push([d, y]); was = y; }
+  $('learn-today').hidden = $('ahead').hidden = false;
+  $('learn-today').innerHTML = `<span>Day ${n}, your topic today</span><b>${x.t}</b><p>${x.now}</p>${x.p ? src(x.p) : ''}`;
+  $('ahead-l').innerHTML = up.map(([d, y]) => `<li><time>Day ${d}</time><div><b>${y.t}</b><p>${y.now}</p></div></li>`).join('');
 }
 const clockHTML = ms => { const c = L.split(ms); return (c.d ? `${c.d}<small>${c.d === 1 ? 'day' : 'days'}</small>` : '') + `${c.h}<small>h</small>${c.m}<small>min</small>` + (c.d ? '' : `${c.s}<small>s</small>`); };
 let shownClock = '';
@@ -196,7 +225,7 @@ function remove(id) {
 }
 $('log').onsubmit = e => {
   e.preventDefault(); const k = kind(), typed = +new Date($('l-when').value), t = whenEdited && Number.isFinite(typed) ? Math.min(typed, Date.now()) : Date.now(), trig = $('l-trig').value;
-  if (k === 'smoke') { const n = +$('l-n').value; if (!(n > 0)) return; add({ k, t, n, trig }); toast('Logged. One slip does not undo your clear days. What could you do differently at that moment next time?'); }
+  if (k === 'smoke') { const n = +$('l-n').value; if (!(n > 0)) return; add({ k, t, n, trig }); toast('Logged. One slip does not undo your clear days. Your daily topics start again at day 1, so add your calendar reminders again too.'); }
   if (k === 'crave') { add({ k, t, str: +$('l-str').value, trig }); toast('Craving beaten and logged.'); }
   if (k === 'check') { add({ k, t, sleep: +$('c-sleep').value, mood: +$('c-mood').value, lung: +$('c-lung').value }); toast('Check-in saved.'); }
   whenEdited = false; formKind();
@@ -259,6 +288,7 @@ function miles() {
 // ---- Family
 $('f-hour').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
 $('f-hour').onchange = e => { S.hour = +e.target.value; save(); hourLabel(); };
+$('f-twice').onchange = e => { S.twice = !!e.target.value; save(); };
 const hourLabel = () => $('hour-n').textContent = `${String(S.hour).padStart(2, '0')}:00`;
 $('f-name').onchange = e => { S.name = e.target.value.trim(); save(); };
 const famLink = () => `${base()}#family=${L.encode({ n: S.name, f: S.freq, ...($('f-share').checked && { t: L.lastSmoke(S) }) })}`;
@@ -280,14 +310,8 @@ function notes() {
   S.notes.forEach((n, i) => { const li = document.createElement('li'), p = document.createElement('p'), f = document.createElement('footer'), x = document.createElement('button'); p.textContent = n.text; f.append(n.from); x.className = 'x'; x.textContent = 'Remove';
     x.onclick = () => { S.notes.splice(i, 1); save(); render(); toast('Note removed.', () => { S.notes.splice(i, 0, n); save(); render(); }); }; f.append(x); li.append(p, f); ul.append(li); });
 }
-const NUDGE = [
-  'This is your risky hour. Do something with your hands for ten minutes, then decide.', 'Take a 20 minute walk now. In a small study, exercise lowered craving.',
-  'Bad mood today? That is withdrawal, and it fades for most people within two weeks.', 'Read your reason again. It has not changed.', 'Text someone who is on your side.'
-];
-const daily = i => S.notes.length ? { title: `A note from ${S.notes[i % S.notes.length].from}`, body: S.notes[i % S.notes.length].text } : { title: 'Clear Air', body: NUDGE[i % NUDGE.length] };
 $('f-cal').onclick = () => {
-  const now = Date.now(), t0 = L.lastSmoke(S), ev = [];
-  for (let i = 0; i < 30; i++) { const d = new Date(now); d.setDate(d.getDate() + i); d.setHours(S.hour, 0, 0, 0); if (+d > now) ev.push({ id: `note-${L.dayKey(+d)}`, t: +d, ...daily(i) }); }
+  const now = Date.now(), t0 = L.lastSmoke(S), ev = L.reminders({ ...S, last: t0 }, now);
   for (const m of MILESTONES) if (t0 + m.h * HOUR > now) ev.push({ id: `mile-${t0}-${m.h}`, t: t0 + m.h * HOUR, title: `${L.human(m.h)}: ${m.t}`, body: m.d + (m.p ? ` Source: ${PAPERS[m.p].cite}` : '') });
   download('clear-air.ics', L.ics(ev), 'text/calendar'); toast('Open the file to add the reminders. If you share a calendar with others, pick a private one, because they would see the titles.');
 };
@@ -295,18 +319,24 @@ $('f-push').onclick = async () => {
   if (S.push) { S.push = false; save(); return pushLabel(); }
   if (!('Notification' in window)) return toast('This browser has no notifications. On iPhone, add the app to your Home Screen first, or use the calendar.');
   const p = await Notification.requestPermission(); if (p !== 'granted') return toast('Notifications are blocked. You can allow them in your browser settings, or use the calendar.');
-  S.push = true; save(); pushLabel(); notify('Notifications are on', daily(0).body);
+  S.push = true; save(); pushLabel(); notify('Notifications are on', 'You will get the topic of your day here while the app is open.');
 };
 const pushLabel = () => $('f-push').textContent = S?.push ? 'Turn off app notifications' : 'Turn on app notifications';
-async function notify(title, text) {
-  toast(`${title}: ${text}`);
+async function notify(title, text, quiet) {
+  if (!quiet) toast(`${title}: ${text}`);
   if (!S.push || !('Notification' in window) || Notification.permission !== 'granted') return;
   try { const r = await navigator.serviceWorker?.getRegistration(); r ? await r.showNotification(title, { body: text, icon: 'icons/icon-192.png', tag: title }) : new Notification(title, { body: text }); } catch {}
 }
 function due() {
   if (!S || mode === 'family' || mode === 'setup') return; const h = hoursNow(), fresh = MILESTONES.filter(m => m.h <= h && !S.seen.includes(m.h));
   if (fresh.length) { S.seen.push(...fresh.map(m => m.h)); save(); const m = fresh[fresh.length - 1]; notify(`${L.human(m.h)}: ${m.t}`, m.d); }
-  const today = L.dayKey(Date.now()); if (new Date().getHours() >= S.hour && S.noteDay !== today) { S.noteDay = today; save(); const n = daily(Math.floor(Date.now() / L.DAY)); notify(n.title, n.body); }
+  // Topic once per day; at the risky hour a family note, or one of today's tasks
+  const date = L.dayKey(Date.now()), hr = new Date().getHours(), day = L.dayOf(h), x = L.topicOf(day);
+  if (hr >= 9 && S.topicDay !== date) { S.topicDay = date; save(); notify(`Day ${day}: ${x.t}`, x.now, true); } // the card already shows it
+  else if (hr >= S.hour && S.noteDay !== date) {
+    S.noteDay = date; save(); const k = Math.floor(Date.now() / L.DAY), n = S.notes[k % (S.notes.length || 1)];
+    n ? notify(`A note from ${n.from}`, n.text) : notify('Your risky hour', L.task(x.do[k % x.do.length]).text + '. Or tap the craving button.');
+  }
 }
 
 // ---- Data tools
@@ -326,8 +356,8 @@ $('papers').innerHTML = Object.keys(PAPERS).map(p => `<li>${src(p)}</li>`).join(
 document.querySelectorAll('a[data-p]').forEach(a => a.outerHTML = src(a.dataset.p));
 
 function render() {
-  hero(); if (!S || mode === 'family' || mode === 'setup') return;
-  stats(); miles(); heatmap(); withdrawal(); feel(); list(); notes(); pushLabel(); $('f-hour').value = S.hour; hourLabel(); if (document.activeElement !== $('f-name')) $('f-name').value = S.name;
+  $('learn-today').hidden = $('ahead').hidden = true; hero(); if (!S || mode === 'family' || mode === 'setup') return;
+  stats(); miles(); learnToday(); heatmap(); withdrawal(); feel(); list(); notes(); pushLabel(); $('f-hour').value = S.hour; $('f-twice').value = S.twice ? '1' : ''; hourLabel(); if (document.activeElement !== $('f-name')) $('f-name').value = S.name;
 }
 addEventListener('hashchange', () => { if (/^#(family|note)=/.test(location.hash)) route(); });
 addEventListener('popstate', () => { const t = location.hash.slice(1) || 'body'; if (mode !== 'family' && ['body', 'track', 'family', 'learn'].includes(t)) { tab = t; show(); scrollTo(0, 0); } });
@@ -335,7 +365,7 @@ addEventListener('storage', e => { if (e.key === KEY && mode !== 'family') { try
 const wo = new ResizeObserver(() => S && mode !== 'family' && mode !== 'setup' && withdrawal()); wo.observe($('wd'));
 route();
 setInterval(tickClock, 1000);
-setInterval(() => { if (preview == null) hero(); if (S && mode !== 'family' && mode !== 'setup') { stats(); miles(); } due(); if (!whenEdited && document.activeElement !== $('l-when')) $('l-when').value = L.localInput(Date.now()); }, 30000);
+setInterval(() => { if (preview == null) hero(); if (S && mode !== 'family' && mode !== 'setup') { stats(); miles(); learnToday(); } due(); if (!whenEdited && document.activeElement !== $('l-when')) $('l-when').value = L.localInput(Date.now()); }, 30000);
 setTimeout(due, 2500);
 
 // 3D loads last so the numbers are never blocked by it

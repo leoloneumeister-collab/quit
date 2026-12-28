@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../lib.js';
-import { PAPERS, ORGANS, MILESTONES, RISKS, WORKS } from '../science.js';
+import { PAPERS, ORGANS, MILESTONES, RISKS, WORKS, DAYS, LATER } from '../science.js';
 
 test('every claim points at a listed paper', () => {
-  for (const p of [...ORGANS.flatMap(o => o.papers), ...[...MILESTONES, ...RISKS, ...WORKS].map(x => x.p).filter(Boolean)]) assert.ok(PAPERS[p], p);
+  for (const p of [...ORGANS.flatMap(o => o.papers), ...[...MILESTONES, ...RISKS, ...WORKS, ...DAYS, ...LATER].map(x => x.p).filter(Boolean)]) assert.ok(PAPERS[p], p);
 });
 test('scrubber scale round-trips', () => { for (const h of [0, .5, 5, 40, 500, 8000]) assert.ok(Math.abs(L.posToHours(L.hoursToPos(h)) - h) < 1e-6); });
 test('THC clears on the study day, slower for heavier use', () => {
@@ -33,4 +33,17 @@ test('calendar file is valid and escaped', () => {
   assert.match(t, /DTSTART:20260102T190000Z/); assert.match(t, /SUMMARY:Hi\\, you/); assert.match(t, /TRIGGER:PT0S/);
   for (const l of t.split('\r\n')) assert.ok(Buffer.byteLength(l) <= 75);
   assert.equal(t.split('\r\n').filter(l => l === 'END:VEVENT').length, 1);
+});
+test('topics follow the days clear', () => {
+  assert.equal(L.dayOf(0), 1); assert.equal(L.dayOf(23.9), 1); assert.equal(L.dayOf(24), 2);
+  assert.equal(L.topicOf(4).t, 'Often the toughest day'); assert.equal(L.topicOf(16).d, 15); assert.equal(L.topicOf(31).d, 30);
+  for (let d = 1; d < 800; d++) assert.ok(L.topicOf(d).do.length);
+  for (const x of [...DAYS, ...LATER]) for (const s of x.do) assert.ok([undefined, 'track', 'family', 'learn'].includes(L.task(s).tab), s);
+});
+test('reminders match the day they ring on', () => {
+  const now = +new Date(2026, 2, 20, 12), base = { last: +new Date(2026, 2, 19, 13), notes: [], hour: 21 };
+  const a = L.reminders(base, now); assert.equal(a.length, 30); assert.match(a[0].title, /^Day 2: Withdrawal may start/); assert.match(a[2].title, /^Day 4:/); assert.equal(new Date(a[25].t).getHours(), 21);
+  const b = L.reminders({ ...base, notes: [{ from: 'Mum', text: 'Hi' }], twice: true }, now);
+  assert.equal(b.length, 59); assert.equal(b[0].title, 'A note from Mum'); assert.match(b[1].title, /^Day 2:/); assert.equal(new Set(b.map(e => e.id)).size, 59);
+  assert.match(L.reminders({ ...base, notes: [{ from: 'Mum', text: 'Hi' }] }, now)[0].body, /Mum: Hi/);
 });

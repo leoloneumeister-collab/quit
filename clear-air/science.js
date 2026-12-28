@@ -105,3 +105,41 @@ export const WORKS = [
   { t: 'Moving your body', d: 'Ten 30-minute treadmill sessions over two weeks lowered craving and use. Promising, but only 12 people took part.', p: 'buchowski' },
   { t: 'Cutting down counts too', d: 'In 302 adults, those who reduced their use also had less anxiety, less depression and better sleep.', p: 'hser' }
 ];
+
+// What to know and do on each day. Day 1 is the first 24 hours. An entry lasts until the next one starts.
+// "now" is backed by the paper in p. Without p, and for every task, it is plain advice, not a study result.
+// A task ending in |track, |family or |learn links to that tab.
+export const DAYS = [
+  { d: 1, t: 'Clear the path', now: 'The heart strain from smoking drops after about an hour, and driving skills need up to 7 hours to recover.', p: 'mccartney', do: ['Get rid of weed, papers and grinder', 'Tell one person you are stopping|family', 'Plan something for your usual smoking hour'] },
+  { d: 2, t: 'Withdrawal may start', now: 'Feeling irritable, restless or not hungry? Symptoms usually start on days 1 to 3. It means your body is adjusting.', p: 'budney', do: ['Do your first check-in|track', 'Keep today simple, no big decisions', 'Eat something small, even without appetite'] },
+  { d: 3, t: 'Into the peak', now: 'Days 2 to 6 are usually the hardest. Meanwhile, brain scans after 2 days no longer showed a clear receptor gap to non-users.', p: 'dsouza', do: ['Use the craving button at least once', 'Go outside for 20 minutes', 'Log what sets you off|track'] },
+  { d: 4, t: 'Often the toughest day', now: 'Symptoms peak between days 2 and 6. If today feels awful, you are probably near the top, and it goes down from here.', p: 'budney', do: ['Message someone who is on your side|family', 'Avoid people who are smoking today', 'Read your reason for stopping again'] },
+  { d: 5, t: 'Bad nights are normal', now: 'In heavy users, sleep was still disturbed two weeks after stopping. Short nights and vivid dreams are part of it.', p: 'bolla', do: ['Same bedtime as yesterday', 'No screens for the last 30 minutes', 'Note how you slept|track'] },
+  { d: 6, t: 'Last stretch of the peak', now: 'The peak usually ends around day 6. After that, most symptoms fade.', p: 'budney', do: ['Move for 30 minutes', 'Plan your evening before it starts', 'Do your check-in|track'] },
+  { d: 7, t: 'Your memory is catching up', now: 'In 16 to 25 year olds, most of the memory gain came in the first week without weed.', p: 'schuster', do: ['Learn one small new thing today', 'Look at your week by the hour|track', 'Tell someone you made it to day 7|family'] },
+  { d: 8, t: 'One week done', now: 'A full week is behind you. Check on the Body tab what you have saved.', do: ['Spend some of that money on something nice', 'Compare your check-ins with day 2|track', 'Pick a plan for the weekend'] },
+  { d: 9, t: 'Know your triggers', now: 'Therapy that trains you to spot and handle risky moments has the best evidence for quitting.', p: 'gates', do: ['Find your riskiest hour|track', 'Write one plan: if that hour comes, then I will...', 'Change one thing in the place you used to smoke'] },
+  { d: 10, t: 'Mood swings', now: 'Most withdrawal symptoms last 4 to 14 days. A short temper now is usually withdrawal, not who you are.', p: 'budney', do: ['Say sorry if you snapped at someone', 'Do your check-in|track', 'Do one thing you enjoyed before weed'] },
+  { d: 11, t: 'Move against cravings', now: 'In a small study, ten 30-minute treadmill sessions over two weeks lowered craving and use.', p: 'buchowski', do: ['Move for 30 minutes', 'Put two more sessions in your week', 'Log a craving before and after|track'] },
+  { d: 12, t: 'Friends who smoke', now: 'You do not have to lose them. You do need a sentence ready for when someone passes you a joint.', do: ['Practise it: "No thanks, I am taking a break"', 'Plan one smoke-free meet-up', 'Decide when you would leave'] },
+  { d: 13, t: 'Plan for a slip', now: 'Even with treatment, only about 1 in 4 people were fully abstinent at the end. Planning for a slip is smart.', p: 'gates', do: ['Decide who you would call|family', 'Write down: one is not a reason for two', 'Remove your dealer\'s number'] },
+  { d: 14, t: 'Withdrawal is fading', now: 'Most symptoms are over by about day 14. Sleep can take longer.', p: 'budney', do: ['Compare today with your first check-in|track', 'Celebrate two weeks', 'Send your family an update|family'] },
+  { d: 15, t: 'From body to habit', now: 'From here, cravings come less from withdrawal and more from places, people and moods.', do: ['Notice what set off your last craving|track', 'Replace one old smoking routine', 'Do your check-in|track'] },
+  { d: 17, t: 'Sleep is coming back', now: 'In teens followed for 28 days, most sleep problems eased within several weeks.', p: 'cohenzion', do: ['Get up at the same time tomorrow', 'Get daylight in the first hour', 'Note how you slept|track'] },
+  { d: 19, t: 'THC keeps leaving', now: 'In daily smokers, THC can still show up in blood weeks after stopping. It leaves body fat slowly.', p: 'bergamaschi', do: ['Look at THC on the Body tab', 'Don\'t test yourself daily, it only stresses you', 'Move for 30 minutes'] },
+  { d: 21, t: 'Three weeks', now: 'This is where "I have it under control" sneaks in. "Just one" is a common trap now.', do: ['Read your reason again', 'Name three things that got better', 'Do your check-in|track'] },
+  { d: 23, t: 'Your lungs', now: 'Studies over years found that quitters coughed about as little as people who never smoked weed.', p: 'hancox', do: ['Take the stairs and notice your breath', 'Rate your breathing|track', 'If you smoke tobacco, think about that next'] },
+  { d: 25, t: 'Anxiety and mood', now: 'In 302 adults, using less went together with less anxiety, less depression and better sleep.', p: 'hser', do: ['Compare your mood with week 1|track', 'Still low most days? Book a talk with a doctor|learn', 'Meet someone in person'] },
+  { d: 28, t: 'Brain receptors', now: 'At about 4 weeks, brain scans of former daily smokers looked like those of non-users.', p: 'hirvonen', do: ['Turn the brain in 3D and enjoy it', 'Tell your family what changed|family', 'Set a goal for month two'] },
+  { d: 30, t: 'One month', now: 'After 30 days, young adults had better learning and recall than those who kept using.', p: 'schuster', do: ['Celebrate it for real', 'Download a backup|track', 'Write a note to yourself for a bad day|family'] }
+];
+// After day 31 these take turns, one a day.
+export const LATER = [
+  { t: 'Stay ahead of triggers', now: 'Skills for risky moments have the best evidence for staying off weed.', p: 'gates', do: ['Look at your risky hours|track', 'Update your plan for them'] },
+  { t: 'Beware of "just one"', now: 'Parties, holidays and bad days are the classic moments. Decide before you go.', do: ['Check your week for a risky event', 'Tell someone your plan|family'] },
+  { t: 'Keep moving', now: 'Exercise lowered craving in a small study, and it is good for you anyway.', p: 'buchowski', do: ['Move for 30 minutes', 'Do your check-in|track'] },
+  { t: 'Why it is worth it', now: 'Daily use was linked to 25% higher odds of a heart attack and 42% higher odds of a stroke.', p: 'jeffers', do: ['Read your reason again', 'Name one thing you would not give back'] },
+  { t: 'Stay connected', now: 'Involving family in treatment helped people cut down more than going alone.', p: 'ariss', do: ['Send an update|family', 'Thank someone who helped'] },
+  { t: 'Look how far you came', now: 'Your own check-ins say more about you than any average.', do: ['Do your check-in|track', 'Compare it with your first one|track'] },
+  { t: 'Lungs in progress', now: 'Coughing and phlegm go down after quitting. The studies ran over years, so be patient.', p: 'hancox', do: ['Rate your breathing|track', 'Take a long walk'] }
+];
