@@ -1,0 +1,13 @@
+{
+  "cleanUrls": true,
+  "regions": ["fra1"],
+  "rewrites": [{ "source": "/api/:path*", "destination": "/api/index?p=:path*" }],
+  "crons": [{ "path": "/api/cron", "schedule": "17 4 * * *" }],
+  "headers": [{ "source": "/(.*)", "headers": [
+    { "key": "Content-Security-Policy", "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" },
+    { "key": "X-Content-Type-Options", "value": "nosniff" },
+    { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+    { "key": "Permissions-Policy", "value": "geolocation=(self), camera=(), microphone=()" },
+    { "key": "X-Robots-Tag", "value": "noindex" }
+  ] }]
+}
