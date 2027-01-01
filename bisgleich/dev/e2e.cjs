@@ -26,7 +26,7 @@ const BASE = process.env.BASE || 'http://localhost:8123', PW = process.env.ADMIN
   await a.fill('#password', PW); await a.click('button[type=submit]'); await h(a, 'offen'); const sec = a.locator('.person', { hasText: mail });
   const src = await sec.locator('img').getAttribute('src'); assert.equal(await call(a, src.slice(5)), 200); assert.equal(await call(w, src.slice(5)), 401);
   await a.waitForFunction(() => document.querySelector('.person img').naturalWidth > 0); await axe(a, '08-admin');
-  await sec.locator('text=Ablehnen').click(); await sec.locator('text=nicht lesbar').click(); await sec.waitFor({ state: 'detached' }); assert.equal(await call(a, src.slice(5)), 404);
+  await sec.locator('text=Ablehnen').click(); await sec.locator('text=nicht gut zu erkennen').click(); await sec.waitFor({ state: 'detached' }); assert.equal(await call(a, src.slice(5)), 404);
   await w.reload(); await h(w, 'Noch einmal'); await w.setInputFiles('#ausweis', { name: 'a.png', mimeType: 'image/png', buffer: png }); await w.check('#consent'); await w.click('text=Zur Prüfung senden'); await h(w, 'Wir schauen kurz');
   await a.click('text=Neu laden'); await sec.waitFor(); await sec.getByRole('button', { name: 'Bestätigen' }).click(); await sec.waitFor({ state: 'detached' }); assert.equal(await call(a, src.slice(5)), 404); await axe(a, '09-admin-leer');
 

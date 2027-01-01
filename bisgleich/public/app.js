@@ -20,7 +20,7 @@ function auth(neu) {
     neu && field('Vorname', 'name', { autocomplete: 'given-name', maxLength: 40 }),
     field('E-Mail', 'email', { type: 'email', autocomplete: 'username' }),
     field(neu ? 'Passwort, mindestens 10 Zeichen' : 'Passwort', 'password', { type: 'password', autocomplete: neu ? 'new-password' : 'current-password', minLength: neu ? 10 : 1 }),
-    neu && el('label.check', el('input', { type: 'checkbox', id: 'woman', required: true }), 'Ich bin eine Frau und mindestens 18 Jahre alt.'),
+    neu && el('label.check', el('input', { type: 'checkbox', id: 'woman', required: true }), 'Ich bin eine Frau (trans Frauen sind willkommen) und mindestens 18 Jahre alt.'),
     el('button.btn', { type: 'submit' }, neu ? 'Konto anlegen' : 'Einloggen'));
   form.onsubmit = e => { e.preventDefault(); const f = form.elements;
     busy(form.querySelector('.btn'), async () => route(await api(neu ? 'register' : 'login', { email: f.email.value, password: f.password.value, name: f.name?.value, woman: f.woman?.checked })), form); };
@@ -36,7 +36,7 @@ function upload(m) {
   render(el('h1', m.status === 'rejected' ? 'Noch einmal, bitte' : `Hallo ${m.name}`),
     m.status === 'rejected' && el('p.box', m.reason),
     el('p', 'Zeig uns einmal deinen Ausweis oder Reisepass. Im nächsten Schritt schwärzt du alles, was wir nicht brauchen.'),
-    el('p.box', 'Wir brauchen nur dein Foto und deinen Vornamen.'), pick, remove());
+    el('p.box', 'Wir brauchen nur dein Foto und deinen Vornamen. Steht im Ausweis noch ein alter Name, ist das kein Problem. Schwärze ihn einfach.'), pick, remove());
   file.onchange = async () => {
     try { const f = file.files[0]; if (!f) return; const img = await createImageBitmap(f).catch(() => { throw new Error('Dieses Format geht leider nicht. Nimm ein JPG oder PNG.'); }); edit(m, img); } catch (e) { file.value = ''; fail(e); }
   };
@@ -63,7 +63,7 @@ function edit(m, img) {
     draw(); route(await api('id', { image: c.toDataURL('image/jpeg', .82).split(',')[1], consent: true }));
   }) }, 'Zur Prüfung senden');
   draw();
-  render(el('h1', 'Alles andere schwärzen'), el('p', 'Zieh mit dem Finger über Ausweisnummer, Geburtsdatum, Adresse und Unterschrift. Foto und Vorname bleiben sichtbar.'), c,
+  render(el('h1', 'Alles andere schwärzen'), el('p', 'Zieh mit dem Finger über Ausweisnummer, Geburtsdatum, Adresse und Unterschrift. Foto und Vorname bleiben sichtbar. Einen alten Vornamen darfst du schwärzen.'), c,
     el('div.two', el('button.btn.line', { onclick: () => { boxes.pop(); draw(); } }, 'Zurück'), el('button.btn.line', { onclick: () => upload(m) }, 'Anderes Foto')),
     el('p.hint', 'Kannst du nicht ziehen? Lade ein Bild hoch, das du vorher geschwärzt hast.'),
     el('label.check', ok, el('span', 'Ich bin einverstanden, dass Bisgleich dieses Bild zur Prüfung ansieht. Danach wird es gelöscht.')), send);
